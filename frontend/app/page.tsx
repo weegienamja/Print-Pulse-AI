@@ -81,7 +81,7 @@ function Workbench({session,exit}:{session:Session;exit:()=>void}){
     {selected && <label className="switcher">Printer<select value={id} onChange={e=>{const d=list.find(x=>x.id===e.target.value);if(d)select(d);}}>
       {list.map(d=><option key={d.id} value={d.id}>{d.name} {d.host?"· "+d.host:""}</option>)}</select></label>}</div>
     {unseen && (view!=="Media" || unseen.device!==id) && <div role="alert" className="notice"><strong>Print alert · {unseen.name}</strong> {unseen.observation} <button onClick={()=>{setId(unseen.device);setView("Media");}}>Review alert</button></div>}
-    {session.hosted && view==="Media" && selected?.source==="anycubic-lan" && <PrintWatch key={id} device={id} alerts={alerts} ack={ack}/>}
+    {session.hosted && view==="Media" && selected?.source==="anycubic-lan" && <PrintWatch key={`watch-${id}`} device={id} alerts={alerts} ack={ack}/>}
     {error && <p role="alert" className="notice">{error}</p>}
     {selected?.source==="demo" && <p className="demoBar">Demonstration mode · All measurements for this device are simulated.</p>}
     {view==="Account"?<Account session={session} exit={exit}/>:view==="Media"?<Media key={id} device={id} supported={selected?.source==="anycubic-lan" && !!selected.lan_ready}/>:view==="Assistant"||view==="Journal"?<Journal key={view} device={id} ask={view==="Assistant"}/>:view==="Connections"?(session.hosted?<section className="panel"><h2>Home collector</h2><p>Your Windows PC sends readings from these printers. Open the collector on your home PC to add a printer.</p>{list.map(d=><button key={d.id} onClick={()=>select(d)}>{d.name}</button>)}</section>:<Connections devices={list} onSelect={select}/>):!ready||!active?<p aria-live="polite">Loading readings…</p>:<>
