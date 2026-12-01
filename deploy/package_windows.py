@@ -95,7 +95,7 @@ def build(output, frontend):
         z.write(ROOT/"THIRD_PARTY_NOTICES.md","THIRD_PARTY_NOTICES.md")
         z.write(launcher, "PrintPulse.exe")
         z.write(ROOT/"Stop PrintPulse.cmd","Stop PrintPulse.cmd")
-        z.writestr("Open PrintPulse.cmd",'@echo off\r\nstart "" "https://printpulse.jamieblair.co.uk/"\r\n')
+        z.writestr("Open PrintPulse.cmd", '@echo off\r\nstart "" "%~dp0PrintPulse.exe"\r\n')
         z.writestr("Start Collector.cmd",r'''@echo off
 setlocal
 cd /d "%~dp0"
