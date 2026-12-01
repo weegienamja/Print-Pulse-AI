@@ -32,6 +32,7 @@ internal sealed class WorkspaceWindow : Window
     internal WorkspaceWindow()
     {
         Title = "PrintPulse AI";
+        WindowStyle = WindowStyle.None;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Width = Math.Min(1240, SystemParameters.WorkArea.Width * .93);
         Height = Math.Min(840, SystemParameters.WorkArea.Height * .92);
@@ -41,7 +42,7 @@ internal sealed class WorkspaceWindow : Window
         UseLayoutRounding = true;
         WindowChrome.SetWindowChrome(this, new WindowChrome {
             CaptionHeight = 52, ResizeBorderThickness = new Thickness(6),
-            GlassFrameThickness = new Thickness(-1), CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
             UseAeroCaptionButtons = false
         });
         using (var xaml = PrintPulse.Resource("Desktop.xaml"))
