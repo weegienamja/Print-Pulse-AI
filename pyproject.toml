@@ -1,0 +1,28 @@
+[project]
+name = "printpulse-ai"
+version = "1.2.0"
+requires-python = ">=3.13,<3.15"
+dependencies = [
+  "aiohttp>=3.12,<4",
+  "aiomqtt>=2.4,<3",
+  "anycubic-lan==0.1.3",
+  "fastapi>=0.119,<1",
+  "uvicorn[standard]>=0.35,<1",
+  "pydantic>=2.10,<3",
+  "SQLAlchemy>=2.0,<2.1",
+  "alembic>=1.16,<2",
+  "openai>=2,<4",
+  "cryptography>=45",
+  "pywin32>=310 ; sys_platform == 'win32'",
+  "onnxruntime>=1.23,<2",
+  "tokenizers>=0.21,<1",
+  "numpy>=2.2,<3",
+]
+[dependency-groups]
+dev = ["pytest>=8,<10", "httpx>=0.28,<1", "pytest-asyncio>=1,<2"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+[tool.uv]
+package = false

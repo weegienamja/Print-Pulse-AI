@@ -1,0 +1,27 @@
+[Unit]
+Description=PrintPulse hosted workspace
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=printpulse
+Group=printpulse
+WorkingDirectory=/opt/printpulse/current
+EnvironmentFile=/etc/printpulse/workspace.env
+Environment=PRINTPULSE_HOME=/var/lib/printpulse/data
+Environment=PRINTPULSE_FRONTEND=/opt/printpulse/current/frontend/out
+Environment=PYTHONDONTWRITEBYTECODE=1
+LoadCredential=collector:/etc/printpulse/collector
+LoadCredential=provider-key:/etc/printpulse/provider-key
+ExecStart=/opt/printpulse/venv/bin/python -m uvicorn printpulse.web:make_app --factory --host 127.0.0.1 --port 18787 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/printpulse/data
+
+[Install]
+WantedBy=multi-user.target

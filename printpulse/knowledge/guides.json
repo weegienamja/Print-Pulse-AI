@@ -1,0 +1,44 @@
+[
+  {
+    "slug": "s1-shift",
+    "title": "Anycubic Kobra S1 · Layer shift",
+    "url": "https://wiki.anycubic.com/en/fdm-3d-printer/kobra-s1-combo/layer-shift",
+    "body": "For a visible sideways step between layers on a Kobra S1, record the direction and height, check whether the part moved on the build plate, and consult the model-specific troubleshooting guide. A permanent offset and a repeating surface ripple are different observations."
+  },
+  {
+    "slug": "s1-maintenance",
+    "title": "Anycubic Kobra S1 · Motion maintenance",
+    "url": "https://wiki.anycubic.com/en/fdm-3d-printer/kobra-s1-combo/maintenance-recommendations",
+    "body": "Anycubic distinguishes the Z lead screw and the linear guides. Record which axis produces abnormal noise or resistance. Follow the instructions for that component, including power state and lubricant, once the machine is idle."
+  },
+  {
+    "slug": "clog-11518",
+    "title": "Anycubic Kobra S1 · Filament jam 11518",
+    "url": "https://wiki.anycubic.com/en/error-codes/11518-code/s1",
+    "body": "Code 11518 identifies a filament jam detection event. A tangled spool, resistance along the feed path or a damaged filament tip can produce similar symptoms. Check the material path and the conditions under which the error recurs before diagnosing the extruder."
+  },
+  {
+    "slug": "runout-10107",
+    "title": "Anycubic Kobra S1 · Filament detection 10107",
+    "url": "https://wiki.anycubic.com/en/error-codes/10107-code/s1",
+    "body": "For code 10107 the relevant detection point depends on the feed configuration. The guide distinguishes single-colour extrusion from ACE Pro feeding. Confirm the accessory model and loaded channel before applying its instructions."
+  },
+  {
+    "slug": "bed-10121",
+    "title": "Anycubic Kobra S1 · Bed heating fault 10121",
+    "url": "https://wiki.anycubic.com/en/error-codes/10121-code/s1",
+    "body": "Code 10121 concerns abnormal bed heating. Record the exact panel message, measured bed temperature, target and timestamps. Use the Kobra S1 service procedure for this alarm. A slow warm-up alone does not identify the failed part."
+  },
+  {
+    "slug": "ringing",
+    "title": "Klipper · Ringing and resonance",
+    "url": "https://www.klipper3d.org/Resonance_Compensation.html",
+    "body": "Ringing or ghosting can appear as a row of fading ripples on the wall where the toolhead changes direction at a corner. Inspect the finished surface near corners and compare pattern spacing. This is general motion theory. Firmware configuration and calibration commands require separately confirmed compatibility with the printer."
+  },
+  {
+    "slug": "storage",
+    "title": "Hetzner · Additional block storage",
+    "url": "https://docs.hetzner.com/cloud/volumes/overview/",
+    "body": "A Hetzner Cloud Volume is separate block storage that can be attached and mounted on a compatible server. Application data must use the intended mount for the capacity to help. Verify the mount serving the data directory before deciding whether an upgrade solved a low-space warning."
+  }
+]
