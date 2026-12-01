@@ -4,6 +4,7 @@
 # dependencies = ["playwright>=1.51,<2"]
 # ///
 import argparse
+import base64
 import sys
 from urllib.parse import urlsplit
 
@@ -34,6 +35,16 @@ def check(origin):
             data = []
         elif path.startswith("/api/watch/rules/"):
             data = dict(enabled=True, minutes=5, printing=False, checked=0, note="")
+        elif path.startswith("/api/watch/checks/"):
+            if path.endswith("/image"):
+                route.fulfill(content_type="image/png",body=base64.b64decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6XkAAAAASUVORK5CYII="))
+                return
+            older = "before=" in route.request.url
+            data = {"items":[dict(id=1 if older else 2, captured=1700000000, category="clear",
+                    observation="The first layer is attached.", follow_up=0, has_image=1,
+                    estimated_usd=0.0000675, input_tokens=100, output_tokens=20, billing_status="complete")],
+                    "before":None if older else 2}
         elif path.startswith("/api/media/"):
             data = dict(online=True, files=[])
         else:
@@ -55,12 +66,23 @@ def check(origin):
         expect(panel).to_have_count(1)
         expect(camera).to_have_count(1)
         file_input.set_input_files(dict(name="fixture.gcode", mimeType="text/plain", buffer=b"; fixture"))
+        history = page.get_by_role("region",name="Camera check history")
+        expect(history.get_by_text("The first layer is attached.")).to_have_count(1)
+        expect(history.get_by_text("Est. $0.0000675",exact=False)).to_be_visible()
+        history.get_by_role("button",name="Enlarge camera image",exact=False).click()
         before = overview_requests
         for _ in range(5):
             with page.expect_response(lambda r: r.url.split("?")[0].endswith("/overview")):
                 page.clock.fast_forward(15500)
             expect(panel).to_have_count(1)
             expect(camera).to_have_count(1)
+            expect(history).to_have_count(1)
+            expect(history.locator(".checkRow")).to_have_count(1)
+            expect(history.get_by_role("button",name="Reduce camera image",exact=False)).to_have_count(1)
+        history.get_by_role("button",name="Older checks").click()
+        expect(history.get_by_role("button",name="Newer checks")).to_be_visible()
+        history.get_by_role("button",name="Newer checks").click()
+        expect(history.get_by_role("button",name="Older checks")).to_be_visible()
         assert overview_requests >= before + 5
         assert file_input.evaluate("(input) => input.files[0]?.name") == "fixture.gcode"
         for device in ("printer-b", "printer-a"):

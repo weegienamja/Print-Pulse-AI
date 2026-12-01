@@ -96,21 +96,25 @@ MAX_OUTPUT = 900
 def reserve(home, prompt, *, model=None, system=None, image_tokens=0, max_output=MAX_OUTPUT):
     with database(home) as db:
         db.execute("BEGIN IMMEDIATE")
-        cfg=db.execute("SELECT * FROM provider_settings WHERE id=1").fetchone()
-        if not cfg["enabled"] or not cfg["secret"]:
-            raise HTTPException(409,"Save a DeepSeek key and enable DeepSeek in Account first.")
-        model = model or cfg["model"]
-        if model not in PRICES or model not in json.loads(cfg["models"]):
-            raise HTTPException(409,"Pricing must be verified for this model before sending paid requests.")
-        rate,_,output=PRICES[model]
-        text_system = retrieval.SYSTEM_PROMPT if system is None else system
-        projection=((len(prompt.encode())+len(text_system.encode())+image_tokens+512)*rate+max_output*output)/1e6
-        day,month=totals(db)
-        if day+projection>cfg["daily"] or month+projection>cfg["monthly"]:
-            raise HTTPException(409,"This request would exceed a configured AI spending limit.")
-        rid=db.execute("INSERT INTO provider_calls(created,model,estimate,status) VALUES(?,?,?,'reserved')",
-                       (time.time(),model,projection)).lastrowid
-        return rid,model,identity.unprotect(cfg["secret"]).decode()
+        return reserve_in(db, prompt, model=model, system=system, image_tokens=image_tokens, max_output=max_output)
+
+def reserve_in(db, prompt, *, model=None, system=None, image_tokens=0, max_output=MAX_OUTPUT):
+    """Reserve within the caller's immediate transaction before spending."""
+    cfg=db.execute("SELECT * FROM provider_settings WHERE id=1").fetchone()
+    if not cfg["enabled"] or not cfg["secret"]:
+        raise HTTPException(409,"Save a DeepSeek key and enable DeepSeek in Account first.")
+    model = model or cfg["model"]
+    if model not in PRICES or model not in json.loads(cfg["models"]):
+        raise HTTPException(409,"Pricing must be verified for this model before sending paid requests.")
+    rate,_,output=PRICES[model]
+    text_system = retrieval.SYSTEM_PROMPT if system is None else system
+    projection=((len(prompt.encode())+len(text_system.encode())+image_tokens+512)*rate+max_output*output)/1e6
+    day,month=totals(db)
+    if day+projection>cfg["daily"] or month+projection>cfg["monthly"]:
+        raise HTTPException(409,"This request would exceed a configured AI spending limit.")
+    rid=db.execute("INSERT INTO provider_calls(created,model,estimate,status) VALUES(?,?,?,'reserved')",
+                   (time.time(),model,projection)).lastrowid
+    return rid,model,identity.unprotect(cfg["secret"]).decode()
 
 def settle(db,rid,model,usage):
     if usage:

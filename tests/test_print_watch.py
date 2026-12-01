@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from printpulse import identity, print_watch as watch, workspace
+from printpulse import check_history, identity, print_watch as watch, workspace
 from printpulse.normalize import Batch
 from printpulse.storage import Store
 from printpulse.web import make_app
@@ -141,12 +141,44 @@ def test_two_frames_one_alert_shared_evidence_and_budget(
             "/api/account/login",
             json={"username": "fixture", "password": "long-test-passphrase"},
         ).is_success
+        path = f"/api/watch/checks/{did}"
+        recent = client.get(path).json()
+        assert recent["before"] is None
+        assert [item["follow_up"] for item in recent["items"]] == [1, 0]
+        assert [item["category"] for item in recent["items"]] == [
+            "spaghetti",
+            "spaghetti",
+        ]
+        entry = recent["items"][0]
+        assert entry["observation"] == "Loose loops on the plate."
+        assert entry["estimated_usd"] == pytest.approx(
+            0.000054 * check_history.price_factor(entry["captured"])
+        )
+        assert entry["input_tokens"] == 100 and entry["output_tokens"] == 20
+        image_url = f"{path}/{entry['id']}/image"
+        image = client.get(image_url)
+        import base64
+
+        sent = calls[1]["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[
+            1
+        ]
+        assert image.content == base64.b64decode(sent)
+        assert image.headers["content-type"] == "image/jpeg"
+        assert "no-store" in image.headers["cache-control"]
+        assert (
+            client.get(f"/api/watch/checks/different/{entry['id']}/image").status_code
+            == 404
+        )
+        assert client.get("/api/watch/checks/different").json()["items"] == []
         row = client.get("/api/watch/alerts").json()[0]
         assert row["evidence"] == diagnosis["readings"]
         assert client.get("/api/watch/alerts?after=0").json()[0]["id"] == row["id"]
         assert client.post(f"/api/watch/alerts/{row['id']}/ack", json={}).is_success
         assert client.get("/api/watch/alerts").json()[0]["acknowledged"] == 1
         assert client.get(f"/api/watch/alerts?after={row['id']}").json() == []
+        client.cookies.clear()
+        assert client.get(image_url).status_code == 401
+        assert client.get(path).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -206,6 +238,10 @@ def test_unconfirmed_fault_and_pro_budget_failure(tmp_path, printer, monkeypatch
             raise watch.HTTPException(409, "AI spending limit")
         return first.model_dump_json()
 
+    async def frame(*args):
+        return first
+
+    monkeypatch.setattr(watch, "flash_check", frame)
     monkeypatch.setattr(watch, "model_call", model)
     asyncio.run(watch.inspect(tmp_path, printer, job, first, camera))
     with identity.database(tmp_path) as db:
@@ -241,3 +277,103 @@ def test_synthetic_flv_decodes_to_small_frame():
         and jpeg.endswith(b"\xff\xd9")
         and len(jpeg) < 256 * 1024
     )
+
+
+def test_clear_check_survives_end_of_job_and_bad_output(tmp_path, printer, monkeypatch):
+    job, _ = watch.claim(tmp_path, printer, time.time())
+    response = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content='{"category":"clear","observation":"The perimeter is attached."}'
+                )
+            )
+        ],
+        usage=SimpleNamespace(
+            prompt_tokens=20, completion_tokens=6, prompt_cache_hit_tokens=5
+        ),
+    )
+
+    async def returned(*args):
+        return response
+
+    monkeypatch.setattr(watch, "request_model", returned)
+    result = asyncio.run(
+        watch.flash_check(tmp_path, printer, job, False, b"exact test frame")
+    )
+    assert result.category == "clear"
+    response.choices[0].message.content = "malformed"
+    with pytest.raises(ValueError):
+        asyncio.run(watch.flash_check(tmp_path, printer, job, False, b"second frame"))
+    response.choices[
+        0
+    ].message.content = '{"category":"unclear","observation":"View obstructed"}'
+    response.usage = None
+
+    async def end_job(*args):
+        with identity.database(tmp_path) as db:
+            db.execute("UPDATE latest SET value='\"paused\"' WHERE metric='job.status'")
+        return response
+
+    monkeypatch.setattr(watch, "request_model", end_job)
+    asyncio.run(watch.inspect(tmp_path, printer, job, None, camera))
+    with identity.database(tmp_path) as db:
+        assert list(
+            map(
+                tuple,
+                db.execute(
+                    "SELECT category,observation FROM camera_checks ORDER BY call_id"
+                ),
+            )
+        ) == [
+            ("clear", "The perimeter is attached."),
+            ("unavailable", "Flash returned an unreadable result."),
+            ("unclear", "View obstructed"),
+        ]
+        assert db.execute("SELECT count(*) FROM watch_alerts").fetchone()[0] == 0
+        assert (
+            db.execute("SELECT status FROM provider_calls ORDER BY id DESC").fetchone()[
+                0
+            ]
+            == "usage unavailable"
+        )
+
+
+def test_history_pages_and_frame_eviction(tmp_path, printer, monkeypatch):
+    monkeypatch.setattr(check_history, "FRAME_LIMIT", 4)
+    now = time.time()
+    with identity.database(tmp_path) as db:
+        for i in range(10):
+            rid = db.execute(
+                "INSERT INTO provider_calls(created,model,estimate,status) VALUES(?,?,0,'failed')",
+                (now, watch.FLASH),
+            ).lastrowid
+            check_history.start(
+                db, tmp_path, rid, printer, "fixture", now, False, b"xx"
+            )
+        assert db.execute("SELECT count(*) FROM camera_frames").fetchone()[0] == 2
+        monkeypatch.setattr(check_history, "MIN_FREE", 2**62)
+        rid = db.execute(
+            "INSERT INTO provider_calls(created,model,estimate,status) VALUES(?,?,1,'reserved')",
+            (now, watch.FLASH),
+        ).lastrowid
+        check_history.start(db, tmp_path, rid, printer, "fixture", now, False, b"xx")
+        assert not db.execute(
+            "SELECT 1 FROM camera_frames WHERE call_id=?", (rid,)
+        ).fetchone()
+    route = next(
+        r.endpoint for r in check_history.routes(tmp_path).routes if r.name == "checks"
+    )
+    first = route(printer, before=None)
+    assert len(first["items"]) == 8 and first["items"][0]["estimated_usd"] is None
+    second = route(printer, before=first["before"])
+    ids = [r["id"] for r in first["items"] + second["items"]]
+    assert (
+        second["before"] is None
+        and ids == sorted(set(ids), reverse=True)
+        and len(ids) == 11
+    )
+    with identity.database(tmp_path) as db:
+        check_history.prune(db, now + check_history.FRAME_LIFETIME + 1)
+        assert not db.execute("SELECT 1 FROM camera_frames").fetchone()
+        assert db.execute("SELECT count(*) FROM camera_checks").fetchone()[0] == 11

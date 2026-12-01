@@ -17,3 +17,14 @@ main{padding-block:28px 42px}.heading{margin-bottom:20px}.crumb{color:#536f7e}h1
 .transferList span{font-size:.85rem;color:var(--muted)}.askFirst .panel:last-child{order:-1}
 @media(max-width:760px){.mediaGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:670px){.workbench:has(.mediaNav){padding-bottom:96px}.workbench .mediaNav{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,42px);height:calc(84px + env(safe-area-inset-bottom))}.workbench .mediaNav button{min-width:0}}
+
+.checkHistory{grid-column:1/-1}
+.checkList{list-style:none;padding:0;margin:14px 0 0}
+.checkRow{display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:16px;align-items:start;border-top:1px solid var(--line);padding:14px 0}
+.checkPhoto{width:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;border-radius:7px}
+.checkPhoto img{display:block;width:100%;height:auto}
+.checkRow.expanded{grid-template-columns:1fr}.checkRow.expanded .checkPhoto{max-width:512px;cursor:zoom-out}
+.checkText time,.checkText small,.checkText span,.noCheckPhoto{color:var(--muted);font-size:.82rem}
+.checkText h4{margin:4px 0}.checkText p{margin:4px 0 7px;overflow-wrap:anywhere}
+.checkPages{display:flex;gap:8px}.noCheckPhoto{align-self:center}
+@media(max-width:540px){.checkRow{grid-template-columns:88px minmax(0,1fr);gap:10px}.checkRow.expanded{grid-template-columns:1fr}}

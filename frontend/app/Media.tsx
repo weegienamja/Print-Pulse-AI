@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {api} from "./types";
+import CheckHistory from "./CheckHistory";
 
 type Transfer = {id:string;name:string;size:number;received:number;state:string};
 type MediaState = {online:boolean;files:Transfer[]};
@@ -85,5 +86,6 @@ export default function Media({device,supported}:{device:string;supported:boolea
       {file&&file.size>limit&&<p role="alert">This file exceeds 128 MiB.</p>}
       <button className="primary" disabled={!file||!file.size||file.size>limit||percent!==null||!status} onClick={send}>{percent!==null?"Uploading "+percent+"%":"Send to printer"}</button></div>
       {notice&&<p role="status">{notice}</p>}</section>
-    <section className="panel"><h2>File transfers</h2>{status?.files.length?<ul className="transferList">{status.files.map(f=><li key={f.id}><b>{f.name}</b><span>{statuses[f.state]||f.state}</span></li>)}</ul>:<p>{status?"No files sent yet.":"Connecting to the workspace…"}</p>}</section></div>;
+    <section className="panel"><h2>File transfers</h2>{status?.files.length?<ul className="transferList">{status.files.map(f=><li key={f.id}><b>{f.name}</b><span>{statuses[f.state]||f.state}</span></li>)}</ul>:<p>{status?"No files sent yet.":"Connecting to the workspace…"}</p>}</section>
+    <CheckHistory device={device}/></div>;
 }

@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import workspace
+from . import check_history, workspace
 from .identity import database
 
 FLASH, PRO = "deepseek-flash", "deepseek-v4-pro"
@@ -240,16 +240,8 @@ def record(home, did, job, previous, finding, now):
         return alert
 
 
-async def model_call(home, model, system, text, jpeg=None):
-    limit = 128 if jpeg else 320
-    rid, _, key = workspace.reserve(
-        home,
-        text,
-        model=model,
-        system=system,
-        image_tokens=1024 if jpeg else 0,
-        max_output=limit,
-    )
+async def request_model(home, reservation, system, text, limit, jpeg=None):
+    rid, model, key = reservation
     content = text
     options = {}
     if jpeg:
@@ -279,24 +271,66 @@ async def model_call(home, model, system, text, jpeg=None):
                 (definite, rid),
             )
         raise workspace.failure(exc) from None
-    with database(home) as db:
-        workspace.settle(db, rid, model, response.usage)
-    answer = response.choices[0].message.content
+    return response
+
+
+def response_text(response):
+    answer = response.choices[0].message.content if response.choices else None
     if not isinstance(answer, str) or not answer.strip():
         raise ValueError("Empty provider response")
     return answer
 
 
+async def model_call(home, model, system, text):
+    reservation = workspace.reserve(
+        home, text, model=model, system=system, max_output=320
+    )
+    response = await request_model(home, reservation, system, text, 320)
+    with database(home) as db:
+        workspace.settle(db, reservation[0], model, response.usage)
+    return response_text(response)
+
+
+async def flash_check(home, did, job, follow_up, jpeg):
+    text = "Inspect the print. Return the requested JSON."
+    captured = time.time()
+    with database(home) as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not current(db, did, job):
+            return None
+        reservation = workspace.reserve_in(
+            db, text, model=FLASH, system=VISION, image_tokens=1024, max_output=128
+        )
+        call_id = reservation[0]
+        check_history.start(db, home, call_id, did, job, captured, follow_up, jpeg)
+    response = await request_model(home, reservation, VISION, text, 128, jpeg)
+    try:
+        finding = Finding.model_validate_json(response_text(response))
+    except ValueError:
+        finding = None
+    with database(home) as db:
+        workspace.settle(db, call_id, FLASH, response.usage)
+        db.execute(
+            "UPDATE camera_checks SET category=?,observation=? WHERE call_id=?",
+            (
+                finding.category if finding else "unavailable",
+                finding.observation
+                if finding
+                else "Flash returned an unreadable result.",
+                call_id,
+            ),
+        )
+    if finding is None:
+        raise ValueError("Unreadable inspection")
+    return finding
+
+
 async def inspect(home, did, job, previous, snapshot):
     try:
         jpeg = await snapshot(did)
-        with database(home) as db:
-            if not current(db, did, job):
-                return
-        answer = await model_call(
-            home, FLASH, VISION, "Inspect the print. Return the requested JSON.", jpeg
-        )
-        finding = Finding.model_validate_json(answer)
+        finding = await flash_check(home, did, job, previous is not None, jpeg)
+        if finding is None:
+            return
         alert = record(home, did, job, previous, finding, time.time())
     except HTTPException as exc:
         note(home, did, job, str(exc.detail))
@@ -332,9 +366,13 @@ async def inspect(home, did, job, previous, snapshot):
 
 
 async def run(home, snapshot):
+    next_prune = 0
     while True:
         try:
             with database(home) as db:
+                if time.monotonic() >= next_prune:
+                    check_history.prune(db, time.time())
+                    next_prune = time.monotonic() + 3600
                 devices = [
                     r[0]
                     for r in db.execute(
@@ -394,6 +432,7 @@ def jpeg_from_flv(data):
 
 def routes(home):
     router = APIRouter()
+    router.include_router(check_history.routes(home))
 
     @router.get("/api/watch/alerts")
     def alerts(after: int | None = Query(default=None, ge=0)):
