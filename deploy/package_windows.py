@@ -7,12 +7,47 @@ import sys
 import tempfile
 import urllib.request
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 
 WEBVIEW_VERSION = "1.0.4314.35"
 WEBVIEW_SHA256 = "90778deb1b77e36292828b4b5833c9255c27533f40e0ddd55891ae718944edc4"
+
+
+def build_caption_art(svg, output):
+    """Build the native vector layer from the gradients and paths in Toolpath.svg."""
+    art = ET.parse(svg).getroot()
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    canvas = ET.Element("Canvas", xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation",
+                        Width=art.attrib["width"], Height=art.attrib["height"], ClipToBounds="True")
+    gradients = {g.attrib["id"]: g for g in art.findall("s:defs/s:radialGradient", ns)}
+    for item in art:
+        kind = item.tag.rsplit("}", 1)[-1]
+        if kind in {"title", "defs"}:
+            continue
+        if kind == "rect":
+            gradient = gradients[item.attrib["fill"].removeprefix("url(#").removesuffix(")")]
+            rect = ET.SubElement(canvas, "Rectangle", Width=item.attrib["width"], Height=item.attrib["height"])
+            center = gradient.attrib["cx"] + "," + gradient.attrib["cy"]
+            brush = ET.SubElement(ET.SubElement(rect, "Rectangle.Fill"), "RadialGradientBrush",
+                                  Center=center, GradientOrigin=center, RadiusX=gradient.attrib["r"],
+                                  RadiusY=gradient.attrib["r"], ColorInterpolationMode="SRgbLinearInterpolation")
+            for stop in gradient:
+                alpha = round(float(stop.attrib["stop-opacity"]) * 255)
+                color = f"#{alpha:02X}" + stop.attrib["stop-color"][1:]
+                ET.SubElement(brush, "GradientStop", Offset=stop.attrib["offset"], Color=color)
+        elif kind == "path":
+            path = ET.SubElement(canvas, "Path", Data=item.attrib["d"], Opacity=item.attrib["opacity"])
+            if item.attrib["fill"] != "none":
+                path.set("Fill", item.attrib["fill"])
+            if "stroke" in item.attrib:
+                path.set("Stroke", item.attrib["stroke"])
+                path.set("StrokeThickness", item.attrib["stroke-width"])
+        else:
+            raise ValueError(f"Unsupported element in desktop toolpath artwork: {kind}")
+    ET.ElementTree(canvas).write(output, encoding="utf-8", xml_declaration=True)
 
 
 def build_launcher(destination):
@@ -42,7 +77,10 @@ def build_launcher(destination):
             for name, member in libraries.items():
                 (temp/name).write_bytes(sdk.read(member))
         executable = temp/"PrintPulse.exe"
-        resources = [temp/name for name in libraries] + [source/"Desktop.xaml", source/"Desktop.css", source/"Toolpath.png"]
+        art = source/"Toolpath.svg"
+        caption = temp/"Toolpath.xaml"
+        build_caption_art(art, caption)
+        resources = [temp/name for name in libraries] + [source/"Desktop.xaml", source/"Desktop.css", art, caption]
         references = ["PresentationCore", "PresentationFramework", "WindowsBase", "System.Xaml",
                       "System.Runtime.Serialization", "System.Web.Extensions", "System.Drawing",
                       "Microsoft.Web.WebView2.Core", "Microsoft.Web.WebView2.Wpf"]

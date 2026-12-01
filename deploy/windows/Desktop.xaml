@@ -37,7 +37,7 @@
       <GradientStop Color="#C6DCDDEE" Offset=".78"/><GradientStop Color="#D8CAE6E8" Offset="1"/>
     </LinearGradientBrush>
   </Border.Background></Border>
-  <Image x:Name="LayerField" Stretch="Fill" IsHitTestVisible="False"/>
+  <Viewbox x:Name="LayerField" Stretch="Fill" IsHitTestVisible="False"/>
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border x:Name="TitlePlate" Background="#30FFFFFF" BorderThickness="0,0,0,1" BorderBrush="#87FFFFFF">

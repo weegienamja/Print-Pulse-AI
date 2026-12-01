@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Windows.Media.Imaging;
 using System.IO;
 using Path = System.Windows.Shapes.Path;
 using System.Runtime.InteropServices;
@@ -48,18 +47,11 @@ internal sealed class WorkspaceWindow : Window
         using (var xaml = PrintPulse.Resource("Desktop.xaml"))
             surface = (Grid)XamlReader.Load(xaml);
         Content = surface;
-        using (var stream = PrintPulse.Resource("Toolpath.png"))
-        {
-            var artwork = new BitmapImage();
-            artwork.BeginInit();
-            artwork.CacheOption = BitmapCacheOption.OnLoad;
-            artwork.StreamSource = stream;
-            artwork.EndInit();
-            artwork.Freeze();
-            Part<Image>("LayerField").Source = artwork;
-        }
-        SizeChanged += delegate {
-            Part<Image>("LayerField").Clip = new RectangleGeometry(new Rect(0,0,ActualWidth,52));
+        var field = Part<Viewbox>("LayerField");
+        using (var stream = PrintPulse.Resource("Toolpath.xaml"))
+            field.Child = (Canvas)XamlReader.Load(stream);
+        field.SizeChanged += delegate {
+            field.Clip = new RectangleGeometry(new Rect(0, 0, field.ActualWidth, 52));
         };
         Part<Button>("Minimise").Click += delegate { SystemCommands.MinimizeWindow(this); };
         Part<Button>("Maximise").Click += delegate {
@@ -110,7 +102,7 @@ internal sealed class WorkspaceWindow : Window
         bool acrylic = DwmSetWindowAttribute(source.Handle, 38, ref backdrop, sizeof(int)) == 0 && !contrast;
         source.CompositionTarget.BackgroundColor = contrast ? SystemColors.WindowColor :
             acrylic ? Colors.Transparent : Color.FromRgb(230,241,244);
-        Part<Border>("Tint").Visibility = Part<Image>("LayerField").Visibility =
+        Part<Border>("Tint").Visibility = Part<Viewbox>("LayerField").Visibility =
             contrast ? Visibility.Collapsed : Visibility.Visible;
         surface.Resources["CaptionInk"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(23,60,75));
         Brush ink = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(22,61,75));
@@ -199,11 +191,11 @@ internal sealed class WorkspaceWindow : Window
             };
             string css;
             using (var reader = new StreamReader(PrintPulse.Resource("Desktop.css"))) css = reader.ReadToEnd();
-            using (var art = PrintPulse.Resource("Toolpath.png"))
+            using (var art = PrintPulse.Resource("Toolpath.svg"))
             using (var buffer = new MemoryStream())
             {
                 art.CopyTo(buffer);
-                css = css.Replace("TOOLPATH_PNG", Convert.ToBase64String(buffer.ToArray()));
+                css = css.Replace("TOOLPATH_SVG", Convert.ToBase64String(buffer.ToArray()));
             }
             var json = new JavaScriptSerializer();
             string script = "if (window === top && " + json.Serialize(new[] { start.GetLeftPart(UriPartial.Authority), remote.GetLeftPart(UriPartial.Authority) }) +
