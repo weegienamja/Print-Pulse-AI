@@ -31,6 +31,8 @@ The printer stays on your home network. Keep the collector PC awake for fresh re
 | --- | --- |
 | **Workbench / Signals** | Compare actual and target temperatures, inspect changes across a print, and see the age, unit and source of each reading. |
 | **Evidence** | Review timestamped reports and events. Export the selected window as CSV or JSON. |
+| **Camera & files** | Watch the stock Kobra S1 camera on demand or send a sliced .gcode or .3mf from your phone. The home collector must be awake for playback and delivery. Start jobs at the printer. |
+| **Ask DeepSeek** | Send a diagnostic question with the selected printer evidence. Model calls are manual and contain text. Camera viewing never submits frames to DeepSeek. |
 | **Journal** | Keep observations alongside diagnostic conversations. Inspect the evidence saved with an AI answer. |
 | **AI knowledge** | Retrieve reference guides and relevant notes using SQLite full-text search and optional local MiniLM embeddings. The [diagnostic prompt](printpulse/knowledge/diagnostic-prompt.md) tells the assistant how to use evidence, cite sources and express uncertainty. |
 | **Cloud storage** | See available space on the workspace filesystem, database size, measurement time and warning thresholds. |

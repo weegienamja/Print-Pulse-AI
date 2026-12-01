@@ -8,6 +8,7 @@ import socket
 import ssl
 import time
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -122,31 +123,37 @@ async def request_reports(client, model, device_id):
         await client.publish(command_topic(model, device_id, kind), json.dumps(build_query(kind)), qos=0)
 
 
+@asynccontextmanager
+async def stock_session(device):
+    host = private_host(device["host"])
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5), trust_env=False) as session:
+        try:
+            info, doc = await identify(session, host)
+        except (OSError, TimeoutError, aiohttp.ClientError) as exc:
+            raise ConnectionIssue("Stock LAN telemetry unavailable") from exc
+        if info.identity != device["identity"]:
+            raise ConnectionIssue("A different printer answered at the registered address.")
+        if info.mode == "cloud":
+            raise ConnectionIssue("Cloud mode · local MQTT is unavailable.")
+        discovery = parse_discovery(doc)
+        expected = f"http://{host}:18910/ctrl"
+        if discovery.ctrl_info_url != expected:
+            raise ConnectionIssue("The printer advertised an unexpected session endpoint.")
+        url = control_url(discovery.token, expected, int(time.time()*1000), random_nonce(), random_did())
+        credentials = parse_control_response(await read_json(session, "POST", url), discovery.token)
+        if credentials.host != host or credentials.port != 9883 or credentials.scheme != "mqtts":
+            raise ConnectionIssue("The printer advertised an unexpected broker.")
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE  # Stock, locally bootstrapped, self-signed broker.
+    async with aiomqtt.Client(host, 9883, username=credentials.username, password=credentials.password,
+            tls_context=tls, tls_insecure=True, timeout=8, max_queued_incoming_messages=256) as client:
+        yield client, discovery, credentials
+
+
 class StockLAN:
     async def packets(self, device):
-        host = private_host(device["host"])
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5), trust_env=False) as session:
-            try:
-                info, doc = await identify(session, host)
-            except (OSError, TimeoutError, aiohttp.ClientError) as exc:
-                raise ConnectionIssue("Stock LAN telemetry unavailable") from exc
-            if info.identity != device["identity"]:
-                raise ConnectionIssue("A different printer answered at the registered address.")
-            if info.mode == "cloud":
-                raise ConnectionIssue("Cloud mode · local MQTT is unavailable.")
-            discovery = parse_discovery(doc)
-            expected = f"http://{host}:18910/ctrl"
-            if discovery.ctrl_info_url != expected:
-                raise ConnectionIssue("The printer advertised an unexpected session endpoint.")
-            url = control_url(discovery.token, expected, int(time.time()*1000), random_nonce(), random_did())
-            credentials = parse_control_response(await read_json(session, "POST", url), discovery.token)
-            if credentials.host != host or credentials.port != 9883 or credentials.scheme != "mqtts":
-                raise ConnectionIssue("The printer advertised an unexpected broker.")
-        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        tls.check_hostname = False
-        tls.verify_mode = ssl.CERT_NONE  # Stock, locally bootstrapped, self-signed broker.
-        async with aiomqtt.Client(host, 9883, username=credentials.username, password=credentials.password,
-                tls_context=tls, tls_insecure=True, timeout=8, max_queued_incoming_messages=256) as client:
+        async with stock_session(device) as (client, discovery, credentials):
             await client.subscribe(report_topic_filter(discovery.model_id, credentials.device_id))
             interval = device["poll"]
             next_query = 0

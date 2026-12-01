@@ -47,9 +47,9 @@ function useShared(){
   return {value,error,refresh};
 }
 
-export function Journal({device}:{device:string}){
+export function Journal({device,ask=false}:{device:string;ask?:boolean}){
   const {value,error,refresh}=useShared();
-  const [mode,setMode]=useState<"note"|"ask">("note"),[body,setBody]=useState(""),[busy,setBusy]=useState(false),[note,setNote]=useState("");
+  const [mode,setMode]=useState<"note"|"ask">(ask?"ask":"note"),[body,setBody]=useState(""),[busy,setBusy]=useState(false),[note,setNote]=useState("");
   const [previous,setPrevious]=useState<RecordItem[]>([]),[atStart,setAtStart]=useState(false);
   const all=Array.from(new Map([...previous,...(value?.entries||[])].map(r=>[r.id,r])).values()).sort((a,b)=>b.id-a.id);
   async function older(){setBusy(true);try{const page=await api<RecordItem[]>("/api/workspace/journal?before="+all[all.length-1].id);
@@ -57,11 +57,11 @@ export function Journal({device}:{device:string}){
   async function submit(e:FormEvent){e.preventDefault();setBusy(true);setNote("");
     try{await api(mode==="note"?"/api/workspace/notes":"/api/assistant",{text:body,device:device||null});setBody("");await refresh();}
     catch(err){setNote((err as Error).message);}finally{setBusy(false);}}
-  return <div className="journalGrid"><section className="panel"><div className="panelHead"><h2>Workspace journal</h2></div>
+  return <div className={"journalGrid"+(ask?" askFirst":"")}><section className="panel"><div className="panelHead"><h2>Workspace journal</h2></div>
     {all.length?<><ol className="journalList">{all.map(r=><li key={r.id}><div><strong>{r.role==="note"?"Field note":r.role==="question"?"Your question":"DeepSeek"}</strong><time>{new Date(r.created*1000).toLocaleString("en-GB")}</time></div><p>{r.body}</p>{!!r.has_evidence&&<AnswerEvidence entry={r.id}/>}</li>)}</ol>
     {!atStart && value?.entries.length===200 && <button disabled={busy} onClick={older}>Load earlier entries</button>}</>:
     <p>{value?"Your first observation or diagnostic conversation will appear here on both devices.":"Loading entries…"}</p>}</section>
-    <section className="panel"><h2>Add an entry</h2><div className="tabs choice"><button aria-pressed={mode==="note"} onClick={()=>setMode("note")}>Field note</button><button aria-pressed={mode==="ask"} onClick={()=>setMode("ask")}>Ask DeepSeek</button></div>
+    <section className="panel"><h2>{mode==="ask"?"Ask DeepSeek":"Add an entry"}</h2><div className="tabs choice"><button aria-pressed={mode==="note"} onClick={()=>setMode("note")}>Field note</button><button aria-pressed={mode==="ask"} onClick={()=>setMode("ask")}>Ask DeepSeek</button></div>
     <form className="verticalForm" onSubmit={submit}><label>{mode==="note"?"Observation":"Diagnostic question"}<textarea required rows={6} maxLength={3200} value={body} onChange={e=>setBody(e.target.value)}/></label>
     {mode==="ask"&&<p>{value?.ai.enabled?"Sends your question, recent conversation and a selection of relevant guides, notes, printer evidence and storage readings to DeepSeek.":"Enable text diagnostics in Account to ask a question."}</p>}
     <button className="primary" disabled={busy||!body.trim()||(mode==="ask"&&!value?.ai.enabled)}>{busy?"Working…":mode==="note"?"Save note":"Send question"}</button></form>

@@ -21,7 +21,8 @@ public final class Workbench extends Activity {
     private LinearLayout root, offline;
     private String host, exportUrl;
     private TextView caption;
-    private static final int SAVE = 271;
+    private static final int SAVE = 271, PICK = 272;
+    private ValueCallback<Uri[]> pendingFile;
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     private boolean hosted(){return getResources().getBoolean(R.bool.hosted);}
     private String origin(){return "https://"+host+(hosted()?"":":8787");}
@@ -50,9 +51,23 @@ public final class Workbench extends Activity {
         web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         WebSettings opt=web.getSettings();opt.setJavaScriptEnabled(true);opt.setDomStorageEnabled(true);
         opt.setAllowFileAccess(false);opt.setAllowContentAccess(false);opt.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        opt.setMediaPlaybackRequiresUserGesture(false);
         opt.setCacheMode(WebSettings.LOAD_NO_CACHE);CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params){
+                if(view.getUrl()==null || !trusted(Uri.parse(view.getUrl())))return false;
+                if(pendingFile!=null)pendingFile.onReceiveValue(null);
+                pendingFile=callback;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
+                } catch(android.content.ActivityNotFoundException e) {
+                    pendingFile=null;callback.onReceiveValue(null);message("No document picker available.");
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri uri = r.getUrl();
@@ -105,6 +120,16 @@ public final class Workbench extends Activity {
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
+        if(req==PICK){
+            Uri selected=result==RESULT_OK && data!=null ? data.getData() : null;
+            if(pendingFile!=null){
+                boolean allowed=selected!=null && "content".equals(selected.getScheme())
+                    && !getPackageName().equals(selected.getAuthority()) && web.getUrl()!=null && trusted(Uri.parse(web.getUrl()));
+                pendingFile.onReceiveValue(allowed ? new Uri[]{selected} : null);
+                pendingFile=null;
+            }
+            return;
+        }
         if(req!=SAVE || result!=RESULT_OK || data==null || data.getData()==null || exportUrl==null)return;
         String url=exportUrl; exportUrl=null;if(!trusted(Uri.parse(url)))return;
         Uri dest=data.getData();String cookie=CookieManager.getInstance().getCookie(url);ContentResolver resolver=getContentResolver();
@@ -127,5 +152,5 @@ public final class Workbench extends Activity {
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("export",exportUrl);}
     @Override protected void onPause(){CookieManager.getInstance().flush();super.onPause();}
     @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override protected void onDestroy(){root.removeView(web);web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){if(pendingFile!=null){pendingFile.onReceiveValue(null);pendingFile=null;}root.removeView(web);web.destroy();super.onDestroy();}
 }

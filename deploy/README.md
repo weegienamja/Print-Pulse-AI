@@ -22,7 +22,7 @@ PY
 ```
 
 4. Install [printpulse.service](printpulse.service) into `/etc/systemd/system/`, then run `systemctl daemon-reload` and `systemctl enable --now printpulse`. The service receives credentials through systemd and writes private state to its data directory.
-5. Terminate HTTPS at a reverse proxy. Forward the exact host, HTTPS scheme and WebSocket upgrades to `127.0.0.1:18787`. Overwrite incoming forwarded headers and limit uploads to 2 MB. For example, in Caddy with an appropriate DNS record:
+5. Terminate HTTPS at a reverse proxy. Forward the exact host, HTTPS scheme and WebSocket upgrades for both /ws/ and /relay/media/camera/ to `127.0.0.1:18787`. Overwrite incoming forwarded headers and limit uploads to 2 MB. For example, in Caddy with an appropriate DNS record:
 
 ```caddyfile
 your.workspace.example {

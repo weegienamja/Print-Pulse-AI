@@ -18,6 +18,7 @@ from .adapters import ConnectionIssue, discover, private_host, probe
 from .service import Monitor
 from .storage import Store, data_root
 from . import identity, capacity, retrieval, relay
+from . import media, media_worker
 from .workspace import PUBLIC_API, routes
 
 LOCAL = {"127.0.0.1", "localhost"}
@@ -55,7 +56,7 @@ class LocalAccess:
             if self.public_host and (path in {"/api/discover","/api/probe","/api/demo"} or (scope.get("method")=="POST" and path.startswith("/api/printers"))):
                 await JSONResponse({"detail":"Manage the printer connection on the home collector."},409)(scope,receive,send)
                 return
-            if (path.startswith("/api/") or scope["type"]=="websocket") and path not in PUBLIC_API:
+            if (path.startswith("/api/") or (scope["type"]=="websocket" and not path.startswith("/relay/media/camera/"))) and path not in PUBLIC_API:
                 token = identity.cookie_value(headers.get(b"cookie",b"").decode("latin1"))
                 if not await asyncio.to_thread(identity.signed_in, self.home, token):
                     if scope["type"]=="websocket":
@@ -106,17 +107,22 @@ def make_app(home=None, frontend=None, mobile_host=None):
         config = None if relay.hosted() else relay.pairing(home)
         app.state.cloud = {"url":config["url"] if config else None,"ready":False}
         relay_task = None
+        media_task = None
         if relay.hosted():
             relay.reload_monitor(monitor)
             relay_task=asyncio.create_task(relay.hosted_watch(monitor))
         else:
             await monitor.start()
             if config:
+                media_task=asyncio.create_task(media_worker.run(config,monitor))
                 relay_task=asyncio.create_task(relay.send_loop(home,monitor,config,app.state.cloud))
         capacity_task = asyncio.create_task(meter.poll())
         try:
             yield
         finally:
+            if media_task:
+                media_task.cancel()
+                await asyncio.gather(media_task,return_exceptions=True)
             if relay_task:
                 relay_task.cancel()
                 await asyncio.gather(relay_task,return_exceptions=True)
@@ -125,13 +131,14 @@ def make_app(home=None, frontend=None, mobile_host=None):
             await monitor.stop()
             store.engine.dispose()
 
-    app = FastAPI(title="PrintPulse AI", version="1.2.0", lifespan=lifespan, docs_url=None,
+    app = FastAPI(title="PrintPulse AI", version="1.4.0", lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)
     app.add_middleware(LocalAccess, home=home, mobile_host=mobile_host)
     app.include_router(routes(home,mobile_host))
     app.include_router(capacity.routes(meter))
     if relay.hosted():
         app.include_router(relay.routes(home))
+        app.include_router(media.routes(home))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(_, exc):
@@ -149,7 +156,7 @@ def make_app(home=None, frontend=None, mobile_host=None):
 
     @app.get("/api/health")
     def health():
-        return {"service": "PrintPulse AI", "version": "1.2.0", "access": "read-only"}
+        return {"service": "PrintPulse AI", "version": "1.4.0", "access": "account"}
 
     @app.post("/api/discover")
     async def discovery():
