@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {api} from "./types";
 import CheckHistory from "./CheckHistory";
+import {bufferCamera} from "./cameraPlayback";
 
 type Transfer = {id:string;name:string;size:number;received:number;state:string};
 type MediaState = {online:boolean;files:Transfer[]};
@@ -11,6 +12,8 @@ const chunkSize=512*1024;
 
 function Camera({device,online}:{device:string;online:boolean}){
   const video=useRef<HTMLVideoElement>(null);
+  const details=useRef<HTMLDetailsElement>(null);
+  const [quality,setQuality]=useState("");
   const [watch,setWatch]=useState(false),[message,setMessage]=useState("");
   useEffect(()=>{
     if(!watch || !video.current)return;
@@ -18,13 +21,15 @@ function Camera({device,online}:{device:string;online:boolean}){
     let player:ReturnType<typeof import("flv.js").default.createPlayer>|undefined;
     const hidden=()=>{if(document.hidden)setWatch(false);};
     const fail=()=>{if(alive){setMessage("Video stopped. Check the collector and try again.");setWatch(false);}};
-    const timeout=setTimeout(fail,25000);
-    const liveEdge=setInterval(()=>{
+    const stopBuffer=bufferCamera(video.current,(ahead,warming)=>{
       const v=video.current;
-      if(!v || v.paused || v.seeking || !v.buffered.length)return;
-      const end=v.buffered.end(v.buffered.length-1);
-      if(end-v.currentTime>1.8)v.currentTime=Math.max(v.buffered.start(v.buffered.length-1),end-.5);
-    },600);
+      if(!alive||!v)return;
+      setMessage(warming?"Buffering live video…":v.videoWidth+" × "+v.videoHeight+" · "+Math.round(ahead)+" s buffered");
+      if(details.current?.open && v.getVideoPlaybackQuality){
+        const q=v.getVideoPlaybackQuality();
+        setQuality((q.totalVideoFrames-q.droppedVideoFrames)+" frames shown · "+q.droppedVideoFrames+" dropped · "+v.playbackRate.toFixed(2)+"× playback");
+      }
+    },fail);
     document.addEventListener("visibilitychange",hidden);
     void (async()=>{
       try{
@@ -32,21 +37,20 @@ function Camera({device,online}:{device:string;online:boolean}){
         if(!alive || !video.current)return;
         if(!flv.isSupported()){setMessage("This browser needs H.264 Media Source playback. Update Android System WebView or use Chrome.");setWatch(false);return;}
         const scheme=location.protocol==="https:"?"wss:":"ws:";
-        player=flv.createPlayer({type:"flv",isLive:true,hasAudio:false,url:scheme+"//"+location.host+"/ws/camera/"+device},{enableStashBuffer:false,enableWorker:false,autoCleanupSourceBuffer:true});
+        player=flv.createPlayer({type:"flv",isLive:true,hasAudio:false,url:scheme+"//"+location.host+"/ws/camera/"+device},{isLive:true,enableStashBuffer:true,stashInitialSize:64*1024,enableWorker:false,lazyLoad:false,autoCleanupSourceBuffer:true});
         player.on(flv.Events.ERROR,fail);
         player.on(flv.Events.LOADING_COMPLETE,fail);
         player.attachMediaElement(video.current);
         player.load();
-        await video.current.play();
-        clearTimeout(timeout);
       }catch{fail();}
     })();
-    return ()=>{alive=false;clearTimeout(timeout);clearInterval(liveEdge);document.removeEventListener("visibilitychange",hidden);player?.destroy();};
+    return ()=>{alive=false;stopBuffer();document.removeEventListener("visibilitychange",hidden);player?.destroy();};
   },[watch,device]);
   return <section className="panel"><div className="panelHead"><h2>Live camera</h2>
-    <button className={watch?"":"primary"} disabled={!watch&&!online} onClick={()=>{setMessage("");setWatch(!watch);}}>{watch?"Stop viewing":"Watch live"}</button></div>
-    {watch?<video ref={video} className="printerVideo" autoPlay muted playsInline controls/>:<p>{online?"Open the feed from your printer.":"Waiting for the home collector."}</p>}
-    {message&&<p role="status">{message}</p>}</section>;
+    <button className={watch?"":"primary"} disabled={!watch&&!online} onClick={()=>{setMessage("");setQuality("");setWatch(!watch);}}>{watch?"Stop viewing":"Watch live"}</button></div>
+    {watch?<video ref={video} className="printerVideo" preload="auto" muted playsInline controls/>:<p>{online?"Open the feed from your printer.":"Waiting for the home collector."}</p>}
+    {message&&<p aria-live={watch?"off":"polite"}>{message}</p>}
+    {watch&&<details ref={details}><summary>Playback details</summary><small>{quality||"Waiting for frames…"}</small></details>}</section>;
 }
 
 export default function Media({device,supported}:{device:string;supported:boolean}){

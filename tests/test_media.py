@@ -1,3 +1,4 @@
+import asyncio
 import secrets
 from zipfile import ZipFile
 
@@ -6,10 +7,66 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from printpulse import identity, transfers
+from printpulse.camera_relay import CameraHub, MAX_TAG
 from printpulse.printer_media import endpoint
 from printpulse.adapters import ConnectionIssue
 from printpulse.storage import Store
 from printpulse.web import make_app
+
+
+FLV_HEADER = b"FLV" + bytes.fromhex("01 01 00 00 00 09 00 00 00 00")
+
+
+def tag(payload, timestamp=0):
+    return (bytes([9]) + len(payload).to_bytes(3, "big") + timestamp.to_bytes(3, "big")
+            + bytes(4) + payload + (11 + len(payload)).to_bytes(4, "big"))
+
+
+CONFIG = tag(bytes.fromhex("17 00 00 00 00 01"))
+KEY = tag(bytes.fromhex("17 01 00 00 00 11"))
+DELTA = tag(bytes.fromhex("27 01 00 00 00 22"), 100)
+START = FLV_HEADER + CONFIG + KEY
+
+
+def test_shared_camera_late_join_snapshot_and_backpressure():
+    async def check():
+        hub = CameraHub()
+        feed, slow = hub.subscribe("printer")
+        for b in START + DELTA:
+            feed.push(bytes([b]))
+        assert await slow.read() == START
+        same, live = hub.subscribe("printer")
+        assert same is feed and await live.read() == START + DELTA
+        same, flash = hub.subscribe("printer", snapshot=True)
+        assert same is feed and flash.queue.empty()
+        feed.push(DELTA)
+        assert flash.queue.empty() and await live.read() == DELTA
+        feed.push(KEY)
+        assert await flash.read() == START and await live.read() == KEY
+        hub.leave(feed, flash)
+        for _ in range(70):
+            feed.push(DELTA)
+            assert await live.read() == DELTA
+        assert slow.closed and await slow.read() is None
+        feed.push(KEY)
+        hub.finish(feed)
+        assert await live.read() == KEY and await live.read() is None
+        assert not hub.feeds
+        next_feed, viewer = hub.subscribe("printer")
+        assert next_feed.key != feed.key
+        hub.leave(next_feed, viewer)
+        assert not hub.feeds
+    asyncio.run(check())
+
+
+def test_camera_rejects_malformed_or_oversized_tags():
+    feed, _ = CameraHub().subscribe("printer")
+    with pytest.raises(ValueError):
+        feed.push(b"invalid header")
+    for payload in (bytes([9]) + (MAX_TAG + 1).to_bytes(3, "big") + bytes(7), KEY[:-1] + bytes([255])):
+        feed, _ = CameraHub().subscribe("printer")
+        with pytest.raises(ValueError):
+            feed.push(FLV_HEADER + payload)
 
 
 def test_pinned_media_endpoints_and_sliced_archives(tmp_path):
@@ -56,8 +113,13 @@ def test_signed_in_media_delivery_and_camera(tmp_path,monkeypatch):
                 with pc.websocket_connect("wss://test.example/relay/media/camera/"+ticket["id"]):
                     pass
             with pc.websocket_connect("wss://test.example/relay/media/camera/"+ticket["id"],headers=headers) as worker:
-                worker.send_bytes(b"FLV-fixture")
-                assert viewer.receive_bytes() == b"FLV-fixture"
+                worker.send_bytes(START)
+                assert viewer.receive_bytes() == START
+                with pc.websocket_connect("wss://test.example/ws/camera/"+did) as late:
+                    assert late.receive_bytes() == START
+                    assert pc.get("/relay/media/work",headers=headers).json()["cameras"] == []
+                    worker.send_bytes(DELTA)
+                    assert viewer.receive_bytes() == late.receive_bytes() == DELTA
         data = b"; PrintPulse test\n"
         create = pc.post("/api/media/"+did+"/files",json={"name":"fixture.gcode","size":len(data)})
         assert create.is_success

@@ -1,16 +1,15 @@
-"""Authenticated workspace media relay. Each viewer gets a fresh FLV stream."""
+"""Authenticated workspace media relay for live video and sliced files."""
 import asyncio
 import contextlib
 import hmac
-import secrets
 import time
-from dataclasses import dataclass, field
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import identity, relay, transfers, print_watch
+from .camera_relay import CameraHub, CameraBusy
 
 
 class Upload(BaseModel):
@@ -22,25 +21,14 @@ class Outcome(BaseModel):
     state: str
 
 
-@dataclass
-class Viewer:
-    device: str
-    queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=4))
-    connected: bool = False
-
-
 def authorized(headers):
     return hmac.compare_digest(headers.get("authorization","").encode(), b"Bearer "+relay.secret_file("collector"))
 
 
-async def snapshot(viewers,did):
-    if len(viewers)>=4:
-        raise RuntimeError("Camera busy")
-    key=secrets.token_hex(20)
-    viewer=Viewer(did)
-    viewers[key]=viewer
+async def snapshot(hub,did):
+    feed, viewer = hub.subscribe(did, snapshot=True)
     try:
-        first=await asyncio.wait_for(viewer.queue.get(),18)
+        first=await asyncio.wait_for(viewer.read(),18)
         if not first:
             raise RuntimeError("Camera unavailable")
         data=bytearray(first)
@@ -50,20 +38,20 @@ async def snapshot(viewers,did):
             if remaining<=0:
                 break
             try:
-                block=await asyncio.wait_for(viewer.queue.get(),remaining)
+                block=await asyncio.wait_for(viewer.read(),remaining)
             except TimeoutError:
                 break
             if not block:
                 break
             data.extend(block)
     finally:
-        viewers.pop(key,None)
+        hub.leave(feed,viewer)
     return await asyncio.to_thread(print_watch.jpeg_from_flv,bytes(data))
 
 
-def routes(home,viewers=None):
+def routes(home,hub=None):
     router = APIRouter()
-    viewers = {} if viewers is None else viewers
+    hub = CameraHub() if hub is None else hub
     last_poll = 0.
     last_cleanup = 0.
 
@@ -85,7 +73,7 @@ def routes(home,viewers=None):
         if last_poll-last_cleanup > 60:
             last_cleanup = last_poll
             await asyncio.to_thread(transfers.prune,home)
-        return {"cameras":[{"id":k,"device":v.device} for k,v in viewers.items() if not v.connected],
+        return {"cameras":[{"id":k,"device":v.device} for k,v in hub.feeds.items() if not v.connected],
                 "files":await asyncio.to_thread(transfers.pending,home)}
 
     @router.get("/api/media/{did}")
@@ -134,18 +122,20 @@ def routes(home,viewers=None):
         except HTTPException:
             await ws.close(code=1008)
             return
-        if len(viewers)>=3 or not last_poll or time.monotonic()-last_poll>18:
+        if not last_poll or time.monotonic()-last_poll>18:
             await ws.close(code=1013)
             return
-        key = secrets.token_hex(20)
-        viewer = Viewer(did)
-        viewers[key] = viewer
+        try:
+            feed,viewer = hub.subscribe(did)
+        except CameraBusy:
+            await ws.close(code=1013)
+            return
         token = ws.cookies.get(identity.COOKIE,"")
         checked = time.monotonic()
         try:
             await ws.accept()
             while True:
-                block = await asyncio.wait_for(viewer.queue.get(),22)
+                block = await asyncio.wait_for(viewer.read(),22)
                 if block is None:
                     break
                 if time.monotonic()-checked>10:
@@ -156,31 +146,29 @@ def routes(home,viewers=None):
         except (TimeoutError,WebSocketDisconnect,OSError):
             pass
         finally:
-            viewers.pop(key,None)
+            hub.leave(feed,viewer)
             with contextlib.suppress(RuntimeError,WebSocketDisconnect,OSError):
                 await ws.close()
 
     @router.websocket("/relay/media/camera/{key}")
     async def camera(ws: WebSocket,key: str):
-        viewer = viewers.get(key)
-        if not authorized(ws.headers) or viewer is None or viewer.connected:
+        feed = hub.feeds.get(key)
+        if not authorized(ws.headers) or feed is None or feed.connected:
             await ws.close(code=1008)
             return
-        viewer.connected=True
+        feed.connected=True
         try:
             await ws.accept()
-            while key in viewers:
+            while key in hub.feeds:
                 msg = await asyncio.wait_for(ws.receive(),18)
                 block = msg.get("bytes")
                 if not block or len(block)>65536:
                     break
-                await asyncio.wait_for(viewer.queue.put(block),8)
-        except (WebSocketDisconnect,TimeoutError,OSError):
+                feed.push(block)
+        except (WebSocketDisconnect,TimeoutError,OSError,ValueError):
             pass
         finally:
-            if key in viewers:
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(viewer.queue.put(None),1)
+            hub.finish(feed)
             with contextlib.suppress(RuntimeError,WebSocketDisconnect,OSError):
                 await ws.close()
     return router
