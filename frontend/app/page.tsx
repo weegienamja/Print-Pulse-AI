@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import dynamic from "next/dynamic";
 import Media from "./Media";
+import {PrintWatch,useAlerts} from "./PrintWatch";
 import Connections from "./Connections";
 import {Account, Brand, Journal, SessionGate, type Session} from "./Account";
 import {age,api,time,type Device,type Metric,type Overview} from "./types";
@@ -19,6 +20,8 @@ export default function App(){
   return <SessionGate>{(session,exit)=><Workbench session={session} exit={exit}/>}</SessionGate>;
 }
 function Workbench({session,exit}:{session:Session;exit:()=>void}){
+  const {alerts,ack}=useAlerts(session.hosted);
+  const unseen=alerts.find(a=>!a.acknowledged);
   const collector=!!session.workspace_url;
   const [view,setView]=useState<View>(()=>collector?"Connections":typeof window!=="undefined"&&["#account","#storage","#knowledge"].includes(window.location.hash)?"Account":"Overview"), [list,setList]=useState<Device[]>([]), [id,setId]=useState("");
   const [ready,setReady]=useState(false), [error,setError]=useState(""), [data,setData]=useState<Overview|null>(null);
@@ -51,6 +54,13 @@ function Workbench({session,exit}:{session:Session;exit:()=>void}){
     const t=setInterval(refresh,10000);
     return ()=>{alive=false;ac.abort();clearInterval(t);clearTimeout(retry);ws?.close();};
   },[id,minutes,revision]);
+  useEffect(()=>{
+    function open(){
+      const match=location.hash.match(/^#watch\/([a-zA-Z0-9-]+)$/);
+      if(session.hosted && match && list.some(d=>d.id===match[1])){setView("Media");setId(match[1]);}
+    }
+    open();window.addEventListener("hashchange",open);return ()=>window.removeEventListener("hashchange",open);
+  },[session.hosted,list.length]);
   const selected=list.find(x=>x.id===id);
   const active=data?.printer.id===id?data:null;
   const m=active?.metrics||{};
@@ -70,6 +80,8 @@ function Workbench({session,exit}:{session:Session;exit:()=>void}){
     <h1>{view==="Connections"?"Printer connections":view==="Telemetry"?"Live signals":view==="Evidence"?"Report evidence":view==="Journal"?"Field journal":view==="Media"?"Camera & files":view==="Assistant"?"Ask DeepSeek":view==="Account"?"Account & settings":"Printer workbench"}</h1></div>
     {selected && <label className="switcher">Printer<select value={id} onChange={e=>{const d=list.find(x=>x.id===e.target.value);if(d)select(d);}}>
       {list.map(d=><option key={d.id} value={d.id}>{d.name} {d.host?"· "+d.host:""}</option>)}</select></label>}</div>
+    {unseen && (view!=="Media" || unseen.device!==id) && <div role="alert" className="notice"><strong>Print alert · {unseen.name}</strong> {unseen.observation} <button onClick={()=>{setId(unseen.device);setView("Media");}}>Review alert</button></div>}
+    {session.hosted && view==="Media" && selected?.source==="anycubic-lan" && <PrintWatch key={id} device={id} alerts={alerts} ack={ack}/>}
     {error && <p role="alert" className="notice">{error}</p>}
     {selected?.source==="demo" && <p className="demoBar">Demonstration mode · All measurements for this device are simulated.</p>}
     {view==="Account"?<Account session={session} exit={exit}/>:view==="Media"?<Media key={id} device={id} supported={selected?.source==="anycubic-lan" && !!selected.lan_ready}/>:view==="Assistant"||view==="Journal"?<Journal key={view} device={id} ask={view==="Assistant"}/>:view==="Connections"?(session.hosted?<section className="panel"><h2>Home collector</h2><p>Your Windows PC sends readings from these printers. Open the collector on your home PC to add a printer.</p>{list.map(d=><button key={d.id} onClick={()=>select(d)}>{d.name}</button>)}</section>:<Connections devices={list} onSelect={select}/>):!ready||!active?<p aria-live="polite">Loading readings…</p>:<>

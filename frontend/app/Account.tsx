@@ -63,7 +63,7 @@ export function Journal({device,ask=false}:{device:string;ask?:boolean}){
     <p>{value?"Your first observation or diagnostic conversation will appear here on both devices.":"Loading entries…"}</p>}</section>
     <section className="panel"><h2>{mode==="ask"?"Ask DeepSeek":"Add an entry"}</h2><div className="tabs choice"><button aria-pressed={mode==="note"} onClick={()=>setMode("note")}>Field note</button><button aria-pressed={mode==="ask"} onClick={()=>setMode("ask")}>Ask DeepSeek</button></div>
     <form className="verticalForm" onSubmit={submit}><label>{mode==="note"?"Observation":"Diagnostic question"}<textarea required rows={6} maxLength={3200} value={body} onChange={e=>setBody(e.target.value)}/></label>
-    {mode==="ask"&&<p>{value?.ai.enabled?"Sends your question, recent conversation and a selection of relevant guides, notes, printer evidence and storage readings to DeepSeek.":"Enable text diagnostics in Account to ask a question."}</p>}
+    {mode==="ask"&&<p>{value?.ai.enabled?"Sends your question, recent conversation and a selection of relevant guides, notes, printer evidence and storage readings to DeepSeek.":"Enable DeepSeek in Account to ask a question."}</p>}
     <button className="primary" disabled={busy||!body.trim()||(mode==="ask"&&!value?.ai.enabled)}>{busy?"Working…":mode==="note"?"Save note":"Send question"}</button></form>
     {(note||error)&&<p role="status" className="notice">{note||error}</p>}</section></div>;
 }
@@ -98,7 +98,7 @@ function AccountPreferences({session,exit}:AccountProps){
     <label>Diagnostic model<select value={form.model} disabled={!a.models.length} onChange={e=>change({model:e.target.value})}>
     {!a.models.length&&<option value="">Validate a key to list models</option>}{a.models.map(m=><option key={m}>{m}</option>)}</select></label>
     <div className="budgetPair">{(["daily","monthly"] as const).map(k=><label key={k}>{k==="daily"?"Daily":"Monthly"} limit (USD)<input type="number" step=".01" min={0} max={k==="daily"?100:500} value={form[k]} onChange={e=>change({[k]:Number(e.target.value)})}/></label>)}</div>
-    <label className="checkbox"><input type="checkbox" checked={form.enabled} disabled={!a.configured} onChange={e=>change({enabled:e.target.checked})}/>Allow manual text diagnostics</label>
+    <label className="checkbox"><input type="checkbox" checked={form.enabled} disabled={!a.configured} onChange={e=>change({enabled:e.target.checked})}/>Allow DeepSeek API requests</label>
     <button disabled={!!busy||!edit}>Save preferences</button></form>}
     {(notice||error)&&<p role="status" className="notice">{notice||error}</p>}
     </section><div className="stack"><section className="panel"><h2>Workspace account</h2><dl className="facts"><div><dt>Signed in as</dt><dd>{session.username}</dd></div><div><dt>Phone hub</dt><dd>{session.hosted?location.hostname:session.mobile_host?session.mobile_host+":8787":"PC only"}</dd></div></dl>

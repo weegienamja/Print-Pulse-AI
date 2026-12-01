@@ -18,7 +18,7 @@ from .adapters import ConnectionIssue, discover, private_host, probe
 from .service import Monitor
 from .storage import Store, data_root
 from . import identity, capacity, retrieval, relay
-from . import media, media_worker
+from . import media, media_worker, print_watch
 from .workspace import PUBLIC_API, routes
 
 LOCAL = {"127.0.0.1", "localhost"}
@@ -97,6 +97,7 @@ class Registration(HostInput):
 def make_app(home=None, frontend=None, mobile_host=None):
     home = Path(home or data_root())
     meter = capacity.CapacityMonitor(home)
+    viewers = {}
     @asynccontextmanager
     async def lifespan(app):
         store = Store(home / "telemetry.sqlite3")
@@ -110,6 +111,7 @@ def make_app(home=None, frontend=None, mobile_host=None):
         media_task = None
         if relay.hosted():
             relay.reload_monitor(monitor)
+            media_task=asyncio.create_task(print_watch.run(home,lambda did:media.snapshot(viewers,did)))
             relay_task=asyncio.create_task(relay.hosted_watch(monitor))
         else:
             await monitor.start()
@@ -131,14 +133,15 @@ def make_app(home=None, frontend=None, mobile_host=None):
             await monitor.stop()
             store.engine.dispose()
 
-    app = FastAPI(title="PrintPulse AI", version="1.4.0", lifespan=lifespan, docs_url=None,
+    app = FastAPI(title="PrintPulse AI", version="1.5.0", lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)
     app.add_middleware(LocalAccess, home=home, mobile_host=mobile_host)
     app.include_router(routes(home,mobile_host))
     app.include_router(capacity.routes(meter))
     if relay.hosted():
         app.include_router(relay.routes(home))
-        app.include_router(media.routes(home))
+        app.include_router(media.routes(home,viewers))
+        app.include_router(print_watch.routes(home))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(_, exc):
@@ -156,7 +159,7 @@ def make_app(home=None, frontend=None, mobile_host=None):
 
     @app.get("/api/health")
     def health():
-        return {"service": "PrintPulse AI", "version": "1.4.0", "access": "account"}
+        return {"service": "PrintPulse AI", "version": "1.5.0", "access": "account"}
 
     @app.post("/api/discover")
     async def discovery():

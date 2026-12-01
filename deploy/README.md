@@ -5,7 +5,7 @@ Use one collector per hosted workspace. The Windows PC needs LAN access to the p
 ## Install the service
 
 1. Create an unprivileged Linux user and group named `printpulse`. Create `/var/lib/printpulse/data` owned by that user with mode 0700. Create `/etc/printpulse` owned by root with mode 0700.
-2. Check out the release under `/opt/printpulse/releases/<version>` and point `/opt/printpulse/current` to that directory. In it, use `UV_PROJECT_ENVIRONMENT=/opt/printpulse/venv uv sync --locked --no-dev --python 3.13`. Build the frontend with `npm ci` and `npm run build` in `frontend`, or copy a matching compiled `frontend/out` from the release build. If offering APK downloads from settings, place your signed hosted build at `downloads/PrintPulse-Android.apk`.
+2. Check out the release under `/opt/printpulse/releases/<version>` and point `/opt/printpulse/current` to that directory. In it, use `UV_PROJECT_ENVIRONMENT=/opt/printpulse/venv uv sync --locked --no-dev --python 3.13`. For automatic camera monitoring, install FFmpeg (on Ubuntu, `apt install ffmpeg`) and make it available on the service PATH. Build the frontend with `npm ci` and `npm run build` in `frontend`, or copy a matching compiled `frontend/out` from the release build. If offering APK downloads from settings, place your signed hosted build at `downloads/PrintPulse-Android.apk`.
 3. Set `PRINTPULSE_PUBLIC_HOST=your.workspace.example` in `/etc/printpulse/workspace.env`. Use the public hostname without a scheme or port. Generate the following credentials once in a root shell on the server. Preserve the provider encryption key when upgrading.
 
 ```sh

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import identity, relay, transfers
+from . import identity, relay, transfers, print_watch
 
 
 class Upload(BaseModel):
@@ -33,9 +33,37 @@ def authorized(headers):
     return hmac.compare_digest(headers.get("authorization","").encode(), b"Bearer "+relay.secret_file("collector"))
 
 
-def routes(home):
+async def snapshot(viewers,did):
+    if len(viewers)>=4:
+        raise RuntimeError("Camera busy")
+    key=secrets.token_hex(20)
+    viewer=Viewer(did)
+    viewers[key]=viewer
+    try:
+        first=await asyncio.wait_for(viewer.queue.get(),18)
+        if not first:
+            raise RuntimeError("Camera unavailable")
+        data=bytearray(first)
+        until=time.monotonic()+3
+        while len(data)<1024*1024:
+            remaining=until-time.monotonic()
+            if remaining<=0:
+                break
+            try:
+                block=await asyncio.wait_for(viewer.queue.get(),remaining)
+            except TimeoutError:
+                break
+            if not block:
+                break
+            data.extend(block)
+    finally:
+        viewers.pop(key,None)
+    return await asyncio.to_thread(print_watch.jpeg_from_flv,bytes(data))
+
+
+def routes(home,viewers=None):
     router = APIRouter()
-    viewers = {}
+    viewers = {} if viewers is None else viewers
     last_poll = 0.
     last_cleanup = 0.
 

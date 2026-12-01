@@ -45,6 +45,23 @@ public final class Workbench extends Activity {
         caption=new TextView(this);caption.setTextSize(12);caption.setTextColor(Color.rgb(49,84,101));
         bar.addView(caption,new LinearLayout.LayoutParams(0,-2,1));Button hub=new Button(this,null,android.R.attr.borderlessButtonStyle);
         if(hosted())hub.setVisibility(View.GONE);hub.setText("Hub settings");hub.setAllCaps(false);hub.setTextSize(12);bar.addView(hub);hub.setOnClickListener(v->settings());
+        if(hosted()){
+            PrintAlerts.schedule(this);
+            Button alerts=new Button(this,null,android.R.attr.borderlessButtonStyle);
+            alerts.setText("Alerts");alerts.setAllCaps(false);bar.addView(alerts);
+            alerts.setOnClickListener(v->{
+                if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && (!getPreferences(0).getBoolean("askedAlerts",false) || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))){
+                    getPreferences(0).edit().putBoolean("askedAlerts",true).apply();
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},273);
+                }else if(PrintAlerts.allowed(this)){
+                    alertOptions();
+                }else{
+                    startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+                }
+            });
+        }
         offline=new LinearLayout(this);offline.setOrientation(LinearLayout.VERTICAL);offline.setPadding(dp(22),dp(35),dp(22),dp(12));root.addView(offline);
         TextView copy=new TextView(this);copy.setText(hosted()?"Workspace unavailable\n\nCheck your mobile data or Wi-Fi connection, then tap Reconnect.":"PC hub unavailable\n\nKeep PrintPulse open on the PC and connect your phone to the same home network. Check the hub address if it has changed.");
         copy.setTextSize(17);offline.addView(copy);Button retry=new Button(this);retry.setText("Reconnect");offline.addView(retry);retry.setOnClickListener(v->connect());
@@ -101,7 +118,24 @@ public final class Workbench extends Activity {
         if(state!=null)exportUrl=state.getString("export");
         connect();
     }
-    private void connect(){offline.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);caption.setText((hosted()?"Workspace  ·  ":"Home hub  ·  ")+host);web.loadUrl(origin()+"/");}
+    private void connect(){offline.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);caption.setText((hosted()?"Workspace  ·  ":"Home hub  ·  ")+host);web.loadUrl(startUrl());}
+    private void alertOptions(){
+        new AlertDialog.Builder(this).setTitle("Print alerts")
+            .setMessage("Live alerts check your signed-in workspace every 15 seconds, including while the app is closed. This uses mobile data and battery. Standard alerts refresh when Android schedules them.")
+            .setPositiveButton("Start live alerts",(d,w)->startForegroundService(new Intent(this,LiveAlerts.class)))
+            .setNeutralButton("Standard only",(d,w)->{stopService(new Intent(this,LiveAlerts.class));PrintAlerts.schedule(this);})
+            .setNegativeButton("Close",null).show();
+    }
+    private String startUrl(){
+        String device=getIntent().getStringExtra("watch");
+        return origin()+"/"+(hosted() && device!=null && device.matches("[a-zA-Z0-9-]{1,64}")?"#watch/"+device:"");
+    }
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(intent.hasExtra("watch"))web.loadUrl(startUrl());}
+    @Override protected void onResume(){super.onResume();if(hosted())PrintAlerts.schedule(this);}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==273){PrintAlerts.schedule(this);if(PrintAlerts.allowed(this))alertOptions();else message("You can enable notifications under Alerts.");}
+    }
     private void unavailable(){web.setVisibility(View.GONE);offline.setVisibility(View.VISIBLE);caption.setText("Offline  ·  "+host);}
     private static boolean privateIPv4(String value){
         String[] parts=value.split("\\.",-1);if(parts.length!=4)return false;

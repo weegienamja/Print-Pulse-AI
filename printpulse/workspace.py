@@ -93,22 +93,36 @@ def add_entry(db,role,text,device=None,evidence=None):
 
 MAX_OUTPUT = 900
 
-def reserve(home, prompt):
+def reserve(home, prompt, *, model=None, system=None, image_tokens=0, max_output=MAX_OUTPUT):
     with database(home) as db:
         db.execute("BEGIN IMMEDIATE")
         cfg=db.execute("SELECT * FROM provider_settings WHERE id=1").fetchone()
         if not cfg["enabled"] or not cfg["secret"]:
-            raise HTTPException(409,"Save a DeepSeek key and enable text diagnostics in Account first.")
-        if cfg["model"] not in PRICES:
+            raise HTTPException(409,"Save a DeepSeek key and enable DeepSeek in Account first.")
+        model = model or cfg["model"]
+        if model not in PRICES or model not in json.loads(cfg["models"]):
             raise HTTPException(409,"Pricing must be verified for this model before sending paid requests.")
-        rate,_,output=PRICES[cfg["model"]]
-        projection=((len(prompt.encode())+len(retrieval.SYSTEM_PROMPT.encode())+512)*rate+MAX_OUTPUT*output)/1e6
+        rate,_,output=PRICES[model]
+        text_system = retrieval.SYSTEM_PROMPT if system is None else system
+        projection=((len(prompt.encode())+len(text_system.encode())+image_tokens+512)*rate+max_output*output)/1e6
         day,month=totals(db)
         if day+projection>cfg["daily"] or month+projection>cfg["monthly"]:
             raise HTTPException(409,"This request would exceed a configured AI spending limit.")
         rid=db.execute("INSERT INTO provider_calls(created,model,estimate,status) VALUES(?,?,?,'reserved')",
-                       (time.time(),cfg["model"],projection)).lastrowid
-        return rid,cfg["model"],identity.unprotect(cfg["secret"]).decode()
+                       (time.time(),model,projection)).lastrowid
+        return rid,model,identity.unprotect(cfg["secret"]).decode()
+
+def settle(db,rid,model,usage):
+    if usage:
+        inp,out=usage.prompt_tokens,usage.completion_tokens
+        hit=min(inp,getattr(usage,"prompt_cache_hit_tokens",0) or 0)
+        miss_rate,hit_rate,out_rate=PRICES[model]
+        estimate=((inp-hit)*miss_rate+hit*hit_rate+out*out_rate)/1e6
+        db.execute("UPDATE provider_calls SET status='complete',estimate=?,input_tokens=?,output_tokens=?,cached_tokens=? WHERE id=?",
+                   (estimate,inp,out,hit,rid))
+    else:
+        db.execute("UPDATE provider_calls SET status='usage unavailable' WHERE id=?",(rid,))
+
 
 def routes(home, mobile_host):
     router=APIRouter()
@@ -258,7 +272,7 @@ def routes(home, mobile_host):
                 raise HTTPException(404,"Unknown printer")
             cfg=settings(home)
             if not cfg["configured"] or not cfg["enabled"]:
-                raise HTTPException(409,"Save a DeepSeek key and enable manual text diagnostics first.")
+                raise HTTPException(409,"Save a DeepSeek key and enable DeepSeek in Account first.")
             packet=await asyncio.to_thread(retrieval.packet,home,mon,body.device,body.text)
             prompt=json.dumps(packet,ensure_ascii=False,separators=(",",":"))
             rid,model,key=reserve(home,prompt)
@@ -278,16 +292,7 @@ def routes(home, mobile_host):
                                (int(definitive),rid))
                 raise failure(exc) from None
             with database(home) as db:
-                usage=result.usage
-                if usage:
-                    inp,out=usage.prompt_tokens,usage.completion_tokens
-                    hit=min(inp,getattr(usage,"prompt_cache_hit_tokens",0) or 0)
-                    miss_rate,hit_rate,out_rate=PRICES[model]
-                    estimate=((inp-hit)*miss_rate+hit*hit_rate+out*out_rate)/1e6
-                    db.execute("UPDATE provider_calls SET status='complete',estimate=?,input_tokens=?,output_tokens=?,cached_tokens=? WHERE id=?",
-                               (estimate,inp,out,hit,rid))
-                else:
-                    db.execute("UPDATE provider_calls SET status='usage unavailable' WHERE id=?",(rid,))
+                settle(db,rid,model,result.usage)
                 add_entry(db,"question",clean(body.text),body.device)
                 add_entry(db,"answer",clean(answer),body.device,packet["evidence"])
             return {"ok":True}
