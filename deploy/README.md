@@ -51,6 +51,6 @@ $python = Join-Path $env:LOCALAPPDATA 'PrintPulseAI\venv\Scripts\python.exe'
 & $python deploy/package_windows.py downloads/PrintPulse-Windows-x64.zip
 ```
 
-The Windows packaging script uses the .NET Framework 4.x C# compiler installed on 64-bit Windows. It produces both a standalone desktop launcher named `PrintPulse.exe` and a portable collector ZIP that includes the launcher.
+The Windows packaging script compiles the WPF desktop application with the 64-bit .NET Framework compiler and a SHA-256-pinned WebView2 SDK package. It embeds the SDK libraries, desktop theme and notices in `PrintPulse.exe` and includes the same EXE in the portable ZIP. The app uses the Evergreen WebView2 Runtime and keeps its browser profile under `%LOCALAPPDATA%\PrintPulseAI\desktop`. The window uses Desktop Acrylic where Windows supports it and a tinted fallback elsewhere.
 
 For the optional home-only APK, use `android/build.py --host <private-PC-address>`. That build includes your home hub’s public CA. Keep it separate from public release assets. To run the test suite, use `uv run --locked --group dev python -m pytest -q` from the source checkout.

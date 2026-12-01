@@ -1,0 +1,87 @@
+/* Embedded in the Windows host and applied only to its own workspace documents. */
+html:root {
+  --ink: #173847;
+  --muted: #476371;
+  --line: rgb(96 139 154 / 29%);
+  --accent: #076c7c;
+  --bg: transparent;
+  --panel: rgb(249 255 255 / 60%);
+  --edge: rgb(255 255 255 / 86%);
+  --frost: blur(19px) saturate(115%);
+  background: transparent;
+  color-scheme: light;
+  scrollbar-color: #75939c transparent;
+}
+html:root body, html:root .entryPage, html:root .workbench { background: transparent; }
+html:root body { color: var(--ink); isolation: isolate; }
+html:root body::before {
+  content: ""; position: fixed; z-index: -1; pointer-events: none;
+  inset: -52px 0 0; background: url("data:image/png;base64,TOOLPATH_PNG") center / 100% 100% no-repeat;
+}
+html:root ::selection { background: #b5e6de; color: #153c42; }
+html:root :is(input, textarea) { caret-color: var(--accent); }
+
+/* The native title carries the wordmark. Account stays alongside workspace navigation. */
+html:root .entryPage > .shell, html:root .workbench .shell .brand { display: none; }
+html:root .workbench { position: relative; }
+html:root .workbench > .shell {
+  position: absolute; inset: 8px 23px auto auto; z-index: 3; width: auto; height: 34px;
+  padding: 0; border: 0; background: transparent;
+}
+html:root .workbench > nav {
+  position: static; display: flex; align-items: stretch; height: 52px; gap: clamp(12px,2.4vw,30px);
+  padding-inline: 26px 180px; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line);
+  background: rgb(244 254 255 / 41%); backdrop-filter: var(--frost);
+}
+html:root .workbench > nav button { flex: 0 0 auto; font-size: 13px; }
+html:root .workbench > nav button[aria-current] { box-shadow: inset 0 -2px var(--accent); }
+html:root .ownerButton { max-width: 146px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+html:root .workbench main { max-width: 1530px; margin-inline: auto; padding-inline: clamp(20px,3.4vw,54px); }
+html:root .workbench footer { background: rgb(246 255 255 / 38%); padding-inline: clamp(20px,3.4vw,54px); }
+html:root .entryMain { min-height: 100vh; max-width: 1090px; gap: clamp(24px,5vw,76px); }
+html:root .eyeline { color: #086074; }
+html:root .entryInfo h1 { color: #123748; font-size: clamp(36px,4.6vw,57px); line-height: 1.03; }
+html:root .entryInfo > p:not(.eyeline) { color: #3d5d6a; max-width: 37ch; }
+html:root .hubDiagram { padding-block: 14px; border-top: 1px solid var(--line); }
+html:root :is(.panel,.metrics,.entryForm) {
+  background: linear-gradient(130deg, rgb(255 255 255 / 74%), rgb(242 253 252 / 49%) 59%, rgb(237 245 255 / 58%));
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 89%), 0 6px 20px -12px rgb(33 72 88 / 35%);
+  backdrop-filter: var(--frost);
+}
+html:root .entryForm { padding: clamp(24px,3vw,38px); border-radius: 18px; }
+html:root .entryForm h2 { margin-bottom: 8px; }
+html:root .metrics section { background: transparent; border-color: var(--line); }
+html:root :is(input,select,textarea,button:not(.primary),a.download) {
+  border-color: rgb(93 133 148 / 38%); background-color: rgb(252 255 255 / 65%);
+}
+html:root :is(nav button,.tabs button,.textBtn) { background-color: transparent; }
+html:root button:hover:not(:disabled):not(.primary),html:root a.download:hover { background-color: rgb(253 255 255 / 92%); }
+html:root button.primary { background: #096b7a; color: white; border-color: #075a69; }
+html:root button.primary:hover:not(:disabled) { background: #075868; }
+html:root :is(input,textarea,select):focus-visible { background: #f7ffff; outline: 2px solid #087989; outline-offset: 2px; }
+html:root .statusLine,html:root .notice,html:root .tested,html:root .panel pre {
+  background-color: rgb(214 238 240 / 71%); color: #214956;
+}
+html:root .settingsTabs { width: fit-content; padding: 3px; border: 1px solid var(--edge); border-radius: 10px;
+  background: rgb(248 255 255 / 49%); backdrop-filter: var(--frost); }
+html:root .settingsTabs a[aria-current="page"] { background: rgb(255 255 255 / 84%); color: #075e6b; }
+html:root :is(.facts>div,.activity li,.tableWrap td,.tableWrap th,.panel details,.journalList li,.evidenceList li) { border-color: var(--line); }
+html:root .tableWrap tr:hover td { background: rgb(248 255 255 / 63%); }
+html:root .demoBar, html:root .nearLimit { background: #fff0d7; color: #72460f; }
+@media (max-width: 780px) {
+  html:root .workbench > nav { gap: 12px; padding-inline: 15px 61px; }
+  html:root .workbench > .shell { right: 13px; }
+  html:root .ownerButton { font-size: 0; padding: 4px; gap: 0; }
+  html:root .ownerButton i { font-size: 13px; }
+  html:root .entryMain { gap: 24px; min-height: auto; padding: 36px 24px; }
+  html:root .entryForm { margin-top: 12px; }
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  html:root body::before { display: none; }
+  html:root, html:root body { background: Canvas; color: CanvasText; }
+  html:root :is(.entryForm,.panel,.metrics,.settingsTabs,.workbench > nav) {
+    background: Canvas; color: CanvasText; border: 1px solid GrayText; backdrop-filter: none; box-shadow: none;
+  }
+}

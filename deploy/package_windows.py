@@ -1,24 +1,59 @@
 """Package the locked Windows runtime and compiled frontend into a portable ZIP."""
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 
+WEBVIEW_VERSION = "1.0.4314.35"
+WEBVIEW_SHA256 = "90778deb1b77e36292828b4b5833c9255c27533f40e0ddd55891ae718944edc4"
+
+
 def build_launcher(destination):
-    compiler = Path(os.environ["SystemRoot"])/"Microsoft.NET"/"Framework64"/"v4.0.30319"/"csc.exe"
+    framework = Path(os.environ["SystemRoot"])/"Microsoft.NET"/"Framework64"/"v4.0.30319"
     source = ROOT/"deploy"/"windows"
+    filename = f"microsoft.web.webview2.{WEBVIEW_VERSION}.nupkg"
+    cache = Path(os.environ.get("NUGET_PACKAGES") or Path.home()/".nuget"/"packages")
+    package = cache/"microsoft.web.webview2"/WEBVIEW_VERSION/filename
     with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
-        executable = Path(folder)/"PrintPulse.exe"
+        temp = Path(folder)
+        if not package.is_file():
+            package = temp/filename
+            url = f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW_VERSION}/{filename}"
+            with urllib.request.urlopen(url, timeout=60) as fetch:
+                package.write_bytes(fetch.read())
+        with package.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != WEBVIEW_SHA256:
+                raise ValueError("WebView2 SDK checksum mismatch")
+        libraries = {
+            "Microsoft.Web.WebView2.Core.dll": "lib/net462/Microsoft.Web.WebView2.Core.dll",
+            "Microsoft.Web.WebView2.Wpf.dll": "lib/net462/Microsoft.Web.WebView2.Wpf.dll",
+            "WebView2Loader.dll": "runtimes/win-x64/native/WebView2Loader.dll",
+            "WebView2-LICENSE.txt": "LICENSE.txt",
+            "WebView2-NOTICE.txt": "NOTICE.txt",
+        }
+        with ZipFile(package) as sdk:
+            for name, member in libraries.items():
+                (temp/name).write_bytes(sdk.read(member))
+        executable = temp/"PrintPulse.exe"
+        resources = [temp/name for name in libraries] + [source/"Desktop.xaml", source/"Desktop.css", source/"Toolpath.png"]
+        references = ["PresentationCore", "PresentationFramework", "WindowsBase", "System.Xaml",
+                      "System.Runtime.Serialization", "System.Web.Extensions", "System.Drawing",
+                      "Microsoft.Web.WebView2.Core", "Microsoft.Web.WebView2.Wpf"]
         subprocess.run([
-            compiler, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/debug-",
-            "/reference:System.Windows.Forms.dll", "/reference:System.Runtime.Serialization.dll",
+            framework/"csc.exe", "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/debug-",
+            "/lib:" + str(framework/"WPF"), "/lib:" + str(temp),
+            *["/reference:" + name + ".dll" for name in references],
+            *["/resource:" + str(file) + "," + file.name for file in resources],
+            "/win32manifest:" + str(source/"Desktop.manifest"),
             "/win32icon:" + str(source/"PrintPulse.ico"), "/out:" + str(executable),
-            source/"PrintPulse.cs",
+            source/"PrintPulse.cs", source/"WorkspaceWindow.cs",
         ], check=True)
         executable.replace(destination)
 
@@ -68,7 +103,8 @@ set "PRINTPULSE_FRONTEND=%~dp0frontend\out"
 runtime\python.exe deploy\launch_collector.py
 '''.replace("\n","\r\n"))
         z.write(ROOT/"deploy"/"launch_collector.py","deploy/launch_collector.py")
-        z.writestr("Getting started.txt", """Double-click PrintPulse.exe to open your workspace. On a paired PC, it also opens first-time account setup.
+        z.writestr("Getting started.txt", """Double-click PrintPulse.exe to open the Windows desktop app. On a paired PC, it also opens first-time account setup.
+Use your existing account to sign in the first time you open the desktop app.
 Sign in with the account created on your paired home collector.
 
 On the Windows PC connected to the printer, run Start Collector.cmd.
