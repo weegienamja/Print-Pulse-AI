@@ -1,11 +1,27 @@
 """Package the locked Windows runtime and compiled frontend into a portable ZIP."""
 import argparse
 import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
+
+def build_launcher(destination):
+    compiler = Path(os.environ["SystemRoot"])/"Microsoft.NET"/"Framework64"/"v4.0.30319"/"csc.exe"
+    source = ROOT/"deploy"/"windows"
+    with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
+        executable = Path(folder)/"PrintPulse.exe"
+        subprocess.run([
+            compiler, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/debug-",
+            "/reference:System.Windows.Forms.dll", "/reference:System.Runtime.Serialization.dll",
+            "/win32icon:" + str(source/"PrintPulse.ico"), "/out:" + str(executable),
+            source/"PrintPulse.cs",
+        ], check=True)
+        executable.replace(destination)
+
 
 def build(output, frontend):
     if os.name != "nt" or sys.prefix == sys.base_prefix:
@@ -15,6 +31,8 @@ def build(output, frontend):
     base = Path(sys.base_prefix)
     packages = Path(sys.prefix)/"Lib"/"site-packages"
     output.parent.mkdir(parents=True, exist_ok=True)
+    launcher = output.parent/"PrintPulse.exe"
+    build_launcher(launcher)
     with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=6) as z:
         def tree(source, target, skip=()):
             for file in sorted(source.rglob("*")):
@@ -40,6 +58,7 @@ def build(output, frontend):
                     file = Path(folder)/name
                     z.write(file, "licenses/web/"+file.relative_to(frontend/"node_modules").as_posix())
         z.write(ROOT/"THIRD_PARTY_NOTICES.md","THIRD_PARTY_NOTICES.md")
+        z.write(launcher, "PrintPulse.exe")
         z.write(ROOT/"Stop PrintPulse.cmd","Stop PrintPulse.cmd")
         z.writestr("Open PrintPulse.cmd",'@echo off\r\nstart "" "https://printpulse.jamieblair.co.uk/"\r\n')
         z.writestr("Start Collector.cmd",r'''@echo off
@@ -49,7 +68,7 @@ set "PRINTPULSE_FRONTEND=%~dp0frontend\out"
 runtime\python.exe deploy\launch_collector.py
 '''.replace("\n","\r\n"))
         z.write(ROOT/"deploy"/"launch_collector.py","deploy/launch_collector.py")
-        z.writestr("Getting started.txt", """Open PrintPulse.cmd opens the hosted workspace in your default browser.
+        z.writestr("Getting started.txt", """Double-click PrintPulse.exe to open your workspace. On a paired PC, it also opens first-time account setup.
 Sign in with the account created on your paired home collector.
 
 On the Windows PC connected to the printer, run Start Collector.cmd.
