@@ -1,6 +1,6 @@
 [project]
 name = "printpulse-ai"
-version = "1.6.1"
+version = "1.7.0"
 requires-python = ">=3.13,<3.15"
 dependencies = [
   "aiohttp>=3.12,<4",
@@ -17,6 +17,8 @@ dependencies = [
   "onnxruntime>=1.23,<2",
   "tokenizers>=0.21,<1",
   "numpy>=2.2,<3",
+  "pillow>=11,<14",
+  "qrcode>=8,<9",
 ]
 [dependency-groups]
 dev = ["pytest>=8,<10", "httpx>=0.28,<1", "pytest-asyncio>=1,<2"]

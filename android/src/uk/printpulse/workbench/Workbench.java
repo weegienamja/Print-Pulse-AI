@@ -31,7 +31,7 @@ public final class Workbench extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        host=hosted()?getString(R.string.hub_host):getPreferences(0).getString("hub",getString(R.string.hub_host));
+        host=hosted()?PrintAlerts.workspace(this):getPreferences(0).getString("hub",getString(R.string.hub_host));
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(237,243,247));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
@@ -44,7 +44,7 @@ public final class Workbench extends Activity {
         bar.setPadding(dp(14),0,dp(6),0);root.addView(bar,-1,dp(42));
         caption=new TextView(this);caption.setTextSize(12);caption.setTextColor(Color.rgb(49,84,101));
         bar.addView(caption,new LinearLayout.LayoutParams(0,-2,1));Button hub=new Button(this,null,android.R.attr.borderlessButtonStyle);
-        if(hosted())hub.setVisibility(View.GONE);hub.setText("Hub settings");hub.setAllCaps(false);hub.setTextSize(12);bar.addView(hub);hub.setOnClickListener(v->settings());
+        hub.setText(hosted()?"Server":"Hub settings");hub.setAllCaps(false);hub.setTextSize(12);bar.addView(hub);hub.setOnClickListener(v->settings());
         if(hosted()){
             PrintAlerts.schedule(this);
             Button alerts=new Button(this,null,android.R.attr.borderlessButtonStyle);
@@ -128,7 +128,8 @@ public final class Workbench extends Activity {
     }
     private String startUrl(){
         String device=getIntent().getStringExtra("watch");
-        return origin()+"/"+(hosted() && device!=null && device.matches("[a-zA-Z0-9-]{1,64}")?"#watch/"+device:"");
+        String alertHost=getIntent().getStringExtra("workspace");
+        return origin()+"/"+(hosted() && (alertHost==null || host.equals(alertHost)) && device!=null && device.matches("[a-zA-Z0-9-]{1,64}")?"#watch/"+device:"");
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(intent.hasExtra("watch"))web.loadUrl(startUrl());}
     @Override protected void onResume(){super.onResume();if(hosted())PrintAlerts.schedule(this);}
@@ -144,11 +145,24 @@ public final class Workbench extends Activity {
     }
     private void settings(){
         EditText field=new EditText(this);field.setText(host);field.setSelectAllOnFocus(true);field.setSingleLine(true);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Windows hub address").setMessage("Use the PC address shown in PrintPulse Account.")
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(hosted()?"Workspace server":"Home hub address").setMessage(hosted()?"Enter the HTTPS hostname for your PrintPulse workspace.":"Use the PC address shown in PrintPulse Account.")
             .setView(field).setNegativeButton("Cancel",null).setPositiveButton("Connect",null).create();
         dialog.setOnShowListener(e->dialog.getButton(-1).setOnClickListener(v->{
             String next=field.getText().toString().trim();
-            if(!privateIPv4(next)){field.setError("Enter a private IPv4 address");return;}
+            if(hosted()){
+                next=next.toLowerCase(java.util.Locale.ROOT);
+                if(next.startsWith("https://"))next=next.substring(8);
+                if(next.endsWith("/"))next=next.substring(0,next.length()-1);
+                if(next.length()>253 || !next.matches("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}")){
+                    field.setError("Enter a DNS hostname with a valid HTTPS certificate");return;
+                }
+                if(!host.equals(next)){
+                    stopService(new Intent(this,LiveAlerts.class));
+                    getSharedPreferences("workspaces",MODE_PRIVATE).edit().putString("host",next).commit();
+                    host=next;exportUrl=null;web.stopLoading();web.clearHistory();getIntent().removeExtra("watch");
+                    recreate();dialog.dismiss();return;
+                }
+            } else if(!privateIPv4(next)){field.setError("Enter a private IPv4 address");return;}
             host=next;getPreferences(0).edit().putString("hub",host).apply();dialog.dismiss();connect();
         }));dialog.show();
     }

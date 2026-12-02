@@ -9,3 +9,5 @@ The web bundle uses Next.js, React, Apache ECharts, Public Sans and IBM Plex Mon
 The desktop executable embeds Microsoft WebView2 SDK 1.0.4314.35. Its LICENSE and NOTICE ship inside the executable and are extracted alongside the SDK libraries on first use. The Evergreen WebView2 Runtime is provided separately by Microsoft.
 
 The hosted camera player uses flv.js (Apache-2.0). Its license and frontend dependency notices are included in the Windows bundle. Source: https://github.com/bilibili/flv.js.
+
+Workshop uses Pillow (HPND), python-qrcode (BSD-3-Clause) and the existing NumPy and ONNX Runtime dependencies. OrcaSlicer and the Obico detector weights are separate operator-installed components. [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) · [Obico model and AGPL-3.0 license](https://github.com/TheSpaghettiDetective/obico-server/tree/master/ml_api)

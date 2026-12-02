@@ -41,9 +41,8 @@ public final class PrintAlerts extends JobService {
     @Override public boolean onStartJob(JobParameters params){
         channel(this);
         if(!allowed(this))return false;
-        String cookie=cookie(this);
-        if(cookie==null || cookie.isEmpty())return false;
-        FutureTask<Void> task=new FutureTask<Void>(()->{poll(this,cookie);return null;}){
+
+        FutureTask<Void> task=new FutureTask<Void>(()->{poll(this);return null;}){
             @Override protected void done(){getMainExecutorCompat().post(()->{
                 if(active==this){active=null;jobFinished(params,false);}
             });}
@@ -58,14 +57,18 @@ public final class PrintAlerts extends JobService {
         if(task!=null)task.cancel(true);
         return false;
     }
+    static String workspace(Context c){return c.getSharedPreferences("workspaces",MODE_PRIVATE).getString("host",c.getString(R.string.hub_host));}
     static String cookie(Context c){
-        return CookieManager.getInstance().getCookie("https://"+c.getString(R.string.hub_host)+"/api/watch/alerts");
+        return CookieManager.getInstance().getCookie("https://"+workspace(c)+"/api/watch/alerts");
     }
-    static synchronized void poll(Context c,String cookie){
+    static synchronized void poll(Context c){
+        String host=workspace(c);
+        String base="https://"+host;
+        String cookie=CookieManager.getInstance().getCookie(base+"/api/watch/alerts");
         if(cookie==null || cookie.isEmpty() || !allowed(c))return;
         SharedPreferences prefs=c.getSharedPreferences(PREFS,MODE_PRIVATE);
-        long seen=prefs.getLong("seen",0);
-        String base="https://"+c.getString(R.string.hub_host);
+        String cursor="seen:"+host;
+        long seen=prefs.getLong(cursor,host.equals(c.getString(R.string.hub_host))?prefs.getLong("seen",0):0);
         HttpsURLConnection conn=null;
         try{
             conn=(HttpsURLConnection)new URL(base+"/api/watch/alerts?after="+seen).openConnection();
@@ -81,21 +84,22 @@ public final class PrintAlerts extends JobService {
             for(int i=items.length()-1;i>=0;i--){
                 if(Thread.currentThread().isInterrupted())return;
                 JSONObject row=items.getJSONObject(i);long id=row.getLong("id");
+                if(!host.equals(workspace(c)))return;
                 if(id<=seen)continue;
                 long at=(long)(row.getDouble("created")*1000);
                 if(row.getInt("acknowledged")==0 && at>System.currentTimeMillis()-86400000L){
-                    Intent open=new Intent(c,Workbench.class).putExtra("watch",row.getString("device"))
+                    Intent open=new Intent(c,Workbench.class).putExtra("watch",row.getString("device")).putExtra("workspace",host).setData(android.net.Uri.parse(base+"/#alert/"+id))
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
                     PendingIntent tap=PendingIntent.getActivity(c,(int)id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                     Notification alert=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.workbench)
-                        .setContentTitle("Check "+row.getString("name")).setContentText(row.getString("observation"))
+                        .setContentTitle(("printer_event".equals(row.optString("category"))?"Printer update · ":"Check ")+row.getString("name")).setContentText(row.getString("observation"))
                         .setStyle(new Notification.BigTextStyle().bigText(row.getString("observation")))
                         .setWhen(at).setShowWhen(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                         .setContentIntent(tap).setAutoCancel(true).build();
                     if(!allowed(c))return;
-                    c.getSystemService(NotificationManager.class).notify("print", (int)id,alert);
+                    c.getSystemService(NotificationManager.class).notify("print:"+host, (int)id,alert);
                 }
-                prefs.edit().putLong("seen",id).apply();
+                prefs.edit().putLong(cursor,id).apply();
             }
         }catch(Exception ignored){/* The next scheduled refresh uses the current sign-in. */}
         finally{if(conn!=null)conn.disconnect();}

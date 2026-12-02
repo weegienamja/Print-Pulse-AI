@@ -8,13 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import identity, relay, transfers, print_watch
+from . import identity, relay, transfers, print_watch, actions, specialist, measurements, slicing
 from .camera_relay import CameraHub, CameraBusy
 
 
 class Upload(BaseModel):
     name: str
     size: int
+    review: bool = False
 
 
 class Outcome(BaseModel):
@@ -67,14 +68,64 @@ def routes(home,hub=None):
     auth = [Depends(collector)]
 
     @router.get("/relay/media/work", dependencies=auth)
-    async def work():
+    async def work(request: Request):
         nonlocal last_poll, last_cleanup
+        b=specialist.bridge(home)
+        b.heartbeat(request.headers)
         last_poll = time.monotonic()
         if last_poll-last_cleanup > 60:
             last_cleanup = last_poll
             await asyncio.to_thread(transfers.prune,home)
+            await asyncio.to_thread(slicing.pending,home)
         return {"cameras":[{"id":k,"device":v.device} for k,v in hub.feeds.items() if not v.connected],
+                "detections":[k for k,v in b.detections.items() if not v[1].done()],
+                "nozzle":[{"id":k,"device":v[0]} for k,v in b.requests.items() if not v[1].done()],
+                "slices":await asyncio.to_thread(slicing.pending,home) if request.headers.get("X-PrintPulse-Slicer")=="1" else [],
+                "actions":await asyncio.to_thread(actions.pending,home),
                 "files":await asyncio.to_thread(transfers.pending,home)}
+
+    slicing.mount(router,home,auth)
+
+    @router.get("/relay/media/detection/{key}",dependencies=auth)
+    async def detector_image(key:str):
+        from fastapi.responses import Response
+        item=specialist.bridge(home).detections.get(key)
+        if not item or item[1].done():
+            raise HTTPException(404,"Inspection expired.")
+        return Response(item[0],media_type="image/jpeg",headers={"Cache-Control":"no-store"})
+
+    @router.post("/relay/media/detection/{key}",dependencies=auth)
+    async def detector_result(key:str,body:dict[str,float]):
+        confidence=body.get("confidence",-1)
+        if not 0<=confidence<=1:
+            raise HTTPException(422,"Invalid confidence.")
+        item=specialist.bridge(home).detections.get(key)
+        if not item or item[1].done():
+            raise HTTPException(404,"Inspection expired.")
+        item[1].set_result(confidence)
+        return {"ok":True}
+
+    @router.put("/relay/media/nozzle/{key}",dependencies=auth)
+    async def nozzle_frame(key:str,request:Request):
+        entry=specialist.bridge(home).requests.get(key)
+        if not entry or entry[1].done():
+            raise HTTPException(404,"Expired capture.")
+        image=await asyncio.to_thread(measurements.jpeg,await measurements.body(request,1024**2),640)
+        if not entry[1].done():
+            entry[1].set_result(image)
+        return {"ok":True}
+
+    @router.post("/relay/media/actions/{key}/claim",dependencies=auth)
+    def action_claim(key:int):
+        return actions.claim(home,key)
+
+    @router.post("/relay/media/actions/{key}/finish",dependencies=auth)
+    def action_finish(key:int,body:Outcome):
+        if body.state not in ("sent","unconfirmed","refused"):
+            raise HTTPException(422,"Invalid command receipt.")
+        with identity.database(home) as db:
+            db.execute("UPDATE printer_actions SET state=? WHERE id=? AND state='claimed'",(body.state,key))
+        return {"ok":True}
 
     @router.get("/api/media/{did}")
     async def status(did: str, request: Request):
@@ -85,7 +136,7 @@ def routes(home,hub=None):
     @router.post("/api/media/{did}/files")
     async def upload(did: str, body: Upload, request: Request):
         printer(request.app.state.monitor,did)
-        return await asyncio.to_thread(transfers.new,home,did,body.name,body.size)
+        return await asyncio.to_thread(transfers.new,home,did,body.name,body.size,body.review)
 
     @router.put("/api/media/uploads/{key}")
     async def chunk(key: str, offset: int, request: Request):

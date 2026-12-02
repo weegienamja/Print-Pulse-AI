@@ -18,7 +18,7 @@ from .adapters import ConnectionIssue, discover, private_host, probe
 from .service import Monitor
 from .storage import Store, data_root
 from . import identity, capacity, retrieval, relay
-from . import media, media_worker, print_watch
+from . import media, media_worker, print_watch, print_runs, workshop, specialist
 from .workspace import PUBLIC_API, routes
 
 LOCAL = {"127.0.0.1", "localhost"}
@@ -109,8 +109,10 @@ def make_app(home=None, frontend=None, mobile_host=None):
         app.state.cloud = {"url":config["url"] if config else None,"ready":False}
         relay_task = None
         media_task = None
+        camera_task = None
         if relay.hosted():
             relay.reload_monitor(monitor)
+            camera_task=asyncio.create_task(specialist.run(home,lambda did:media.snapshot(camera_hub,did)))
             media_task=asyncio.create_task(print_watch.run(home,lambda did:media.snapshot(camera_hub,did)))
             relay_task=asyncio.create_task(relay.hosted_watch(monitor))
         else:
@@ -118,26 +120,33 @@ def make_app(home=None, frontend=None, mobile_host=None):
             if config:
                 media_task=asyncio.create_task(media_worker.run(config,monitor))
                 relay_task=asyncio.create_task(relay.send_loop(home,monitor,config,app.state.cloud))
+        index_task=asyncio.create_task(print_runs.run(home))
         capacity_task = asyncio.create_task(meter.poll())
         try:
             yield
         finally:
+            if camera_task:
+                camera_task.cancel()
+                await asyncio.gather(camera_task,return_exceptions=True)
             if media_task:
                 media_task.cancel()
                 await asyncio.gather(media_task,return_exceptions=True)
             if relay_task:
                 relay_task.cancel()
                 await asyncio.gather(relay_task,return_exceptions=True)
+            index_task.cancel()
+            await asyncio.gather(index_task,return_exceptions=True)
             capacity_task.cancel()
             await asyncio.gather(capacity_task, return_exceptions=True)
             await monitor.stop()
             store.engine.dispose()
 
-    app = FastAPI(title="PrintPulse AI", version="1.6.1", lifespan=lifespan, docs_url=None,
+    app = FastAPI(title="PrintPulse AI", version="1.7.0", lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)
     app.add_middleware(LocalAccess, home=home, mobile_host=mobile_host)
     app.include_router(routes(home,mobile_host))
     app.include_router(capacity.routes(meter))
+    app.include_router(workshop.routes(home))
     if relay.hosted():
         app.include_router(relay.routes(home))
         app.include_router(media.routes(home,camera_hub))
@@ -159,7 +168,7 @@ def make_app(home=None, frontend=None, mobile_host=None):
 
     @app.get("/api/health")
     def health():
-        return {"service": "PrintPulse AI", "version": "1.6.1", "access": "account"}
+        return {"service": "PrintPulse AI", "version": "1.7.0", "access": "account"}
 
     @app.post("/api/discover")
     async def discovery():

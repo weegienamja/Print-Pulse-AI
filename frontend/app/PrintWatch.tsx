@@ -45,7 +45,7 @@ export function PrintWatch({device,alerts,ack}:{device:string;alerts:Alert[];ack
     {error&&<p role="alert">{error}</p>}
     <h3>Print alerts</h3>{!history.length?<p>No alerts for this printer.</p>:history.map(a=><article key={a.id}>
       <h4>{a.category.replaceAll("_"," ")} · {when(a.created)}</h4><p>{a.observation}</p>
-      <p><b>Cause analysis</b> {a.diagnosis||(Date.now()/1000-a.created<120?"Reviewing readings…":"Cause analysis unavailable. Review the recorded readings below.")}</p>
+      {!["printer_event","local_detector"].includes(a.category)&&<p><b>Cause analysis</b> {a.diagnosis||(Date.now()/1000-a.created<120?"Reviewing readings…":"Cause analysis unavailable. Review the recorded readings below.")}</p>}
       <details><summary>Printer readings at alert</summary>{a.evidence.length?<ul>{a.evidence.map(r=><li key={r.metric}>{r.metric.replaceAll("_"," ")} · {r.ts?String(r.value):r.low+"–"+r.high} {r.unit}{r.ts?" · "+when(r.ts):" · "+r.n+" samples"}</li>)}</ul>:<p>No recent readings were available.</p>}</details>
       {!a.acknowledged&&<button onClick={()=>{void ack(a.id).catch(()=>setError("Could not acknowledge alert."));}}>Acknowledge</button>}
     </article>)}</section>;

@@ -1,0 +1,95 @@
+.workShop fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.workShop .tabs {
+  margin-bottom: 1rem;
+}
+.workShop .tabs [aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.workActions,
+.workCompare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+.workCompare {
+  align-items: flex-start;
+  margin-top: 1rem;
+}
+.workRun {
+  flex: 1 1 290px;
+  min-width: 0;
+}
+.workShop label {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.65rem 0;
+}
+.workShop select,
+.workShop input,
+.workShop textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+.workShop textarea {
+  min-height: 4rem;
+}
+.workShop details,
+.workShop h4 {
+  margin-top: 1rem;
+}
+.workShop summary {
+  cursor: pointer;
+}
+.workShop .workItem {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.55rem 0;
+  overflow-wrap: anywhere;
+}
+.workPlate,
+.runPhoto {
+  display: block;
+  max-width: 100%;
+  max-height: 24rem;
+}
+.workPlate {
+  width: 26rem;
+  background: #e8f1f3;
+  border-radius: 8px;
+}
+.workChart {
+  margin: 0.8rem 0;
+}
+.workChart svg {
+  width: 100%;
+  max-height: 8rem;
+  background: #edf4f5;
+}
+.workChart figcaption {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.workFrame {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0.6rem 0;
+}
+.workFrame img {
+  width: 25%;
+  border-radius: 5px;
+}
+.workShop .panel {
+  overflow-wrap: anywhere;
+}
+.workShop input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+}

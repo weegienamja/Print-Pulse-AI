@@ -1,0 +1,23 @@
+name: PrintPulse collector
+version: "1.7.0"
+slug: printpulse_collector
+description: Collect Kobra S1 LAN readings for your PrintPulse workspace
+url: https://github.com/weegienamja/Print-Pulse-AI
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+options:
+  workspace_url: ""
+  collector_token: ""
+  printer_ip: ""
+  username: ""
+  password: ""
+schema:
+  workspace_url: url
+  collector_token: password
+  printer_ip: str
+  username: str
+  password: password

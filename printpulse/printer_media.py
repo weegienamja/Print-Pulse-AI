@@ -46,6 +46,9 @@ async def send_sliced(device, path, filename):
                 receipt = json.loads(payload)
                 if not isinstance(receipt, dict) or receipt.get("code") not in (0, 200, "0", "200"):
                     raise ConnectionIssue("Printer did not confirm file delivery.")
+                saved = receipt.get("data")
+                if isinstance(saved, dict) and saved.get("gcode") and saved["gcode"] != filename:
+                    raise ConnectionIssue("Printer reported a different stored filename.")
 
 
 async def view_camera(device, consume):

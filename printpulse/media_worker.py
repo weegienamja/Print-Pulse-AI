@@ -2,12 +2,13 @@
 import asyncio
 import contextlib
 import tempfile
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import aiohttp
 
-from . import transfers
+from . import transfers, actions, specialist, slicing
 from .adapters import ConnectionIssue
 from .printer_media import send_sliced, view_camera
 
@@ -71,6 +72,7 @@ async def camera(client, base, monitor, item):
 
 
 async def run(config, monitor):
+    from . import local_detector
     running = {}
     headers = {"Authorization":"Bearer "+config["token"]}
     base = config["url"]
@@ -83,13 +85,28 @@ async def run(config, monitor):
                             task.result()
                         del running[key]
                 try:
-                    async with client.get(base+"/relay/media/work",allow_redirects=False) as res:
+                    headers={"X-PrintPulse-Workshop":"1","X-PrintPulse-Slicer":"1" if slicing.settings(monitor.home) else "0"}
+                    if local_detector.model_file(monitor.home).is_file():
+                        headers["X-PrintPulse-Detector"]="1"
+                    if os.getenv("PRINTPULSE_NOZZLE_CAMERA"):
+                        headers["X-PrintPulse-Nozzle"]=os.getenv("PRINTPULSE_NOZZLE_DEVICE","")
+                    async with client.get(base+"/relay/media/work",headers=headers,allow_redirects=False) as res:
                         res.raise_for_status()
                         work = await res.json()
                     for item in work["cameras"][:3]:
                         k = item["id"]
                         if k not in running:
                             running[k] = asyncio.create_task(camera(client,base,monitor,item))
+                    for item in work.get("nozzle",[])[:1]:
+                        key="nozzle-"+item["id"]
+                        if key not in running:
+                            running[key]=asyncio.create_task(specialist.grab_nozzle(client,base,item))
+                    if "detection" not in running and work.get("detections"):
+                        running["detection"]=asyncio.create_task(local_detector.inspect(client,base,monitor.home,work["detections"][0]))
+                    if "slicing" not in running and work.get("slices"):
+                        running["slicing"]=asyncio.create_task(slicing.work(client,base,monitor.home,work["slices"][0]))
+                    if "control" not in running and work.get("actions"):
+                        running["control"] = asyncio.create_task(actions.deliver(client,base,monitor,work["actions"][0]))
                     if "file" not in running and work["files"]:
                         running["file"] = asyncio.create_task(deliver(client,base,monitor,work["files"][0]))
                 except (ValueError,KeyError,TypeError,aiohttp.ClientError,TimeoutError):

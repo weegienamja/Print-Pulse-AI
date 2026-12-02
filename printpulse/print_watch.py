@@ -223,6 +223,10 @@ def record(home, did, job, previous, finding, now):
                 VALUES(?,?,?,?,?,?)""",
                 (did, job, kind, now, finding.observation, json.dumps(evidence)),
             ).lastrowid
+            from .specialist import maybe_pause
+            active=db.execute("SELECT id FROM print_runs WHERE device=? AND ended IS NULL",(did,)).fetchone()
+            if active:
+                maybe_pause(db,did,active[0])
             alert = (aid, evidence, [previous.observation, finding.observation])
             message = "Confirmed visual concern"
         elif not message and not dupe and previous:
@@ -281,10 +285,13 @@ def response_text(response):
     return answer
 
 
-async def model_call(home, model, system, text):
+async def model_call(home, model, system, text, did=None):
     reservation = workspace.reserve(
         home, text, model=model, system=system, max_output=320
     )
+    if did:
+        with database(home) as db:
+            db.execute("INSERT INTO run_model_cost VALUES(?,?,?)",(reservation[0],did,time.time()))
     response = await request_model(home, reservation, system, text, 320)
     with database(home) as db:
         workspace.settle(db, reservation[0], model, response.usage)
@@ -351,7 +358,7 @@ async def inspect(home, did, job, previous, snapshot):
                 home,
                 PRO,
                 CAUSE,
-                json.dumps({"visual_observations": observations, "readings": evidence}),
+                json.dumps({"visual_observations": observations, "readings": evidence}),did,
             )
         except (HTTPException, ValueError) as exc:
             answer = "Cause analysis unavailable. " + (

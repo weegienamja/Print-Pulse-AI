@@ -29,7 +29,7 @@ public final class LiveAlerts extends Service {
                 if(!PrintAlerts.allowed(this)){stopSelf();return;}
                 String cookie=PrintAlerts.cookie(this);
                 if(cookie==null || cookie.isEmpty()){stopSelf();return;}
-                PrintAlerts.poll(this,cookie);
+                PrintAlerts.poll(this);
             },0,15,TimeUnit.SECONDS);
         }
         return START_NOT_STICKY;

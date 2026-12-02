@@ -10,6 +10,6 @@ Hosted provider keys use authenticated encryption with a separate systemd creden
 
 History, filenames, journal text and account metadata are readable by an administrator with access to the database or backups. Restrict filesystem access and encrypt off-host backups. On the public endpoint the service reads filesystem capacity locally. The optional Windows-only server meter uses a restricted SSH command.
 
-The public Android build uses Android’s system trust store and a fixed HTTPS workspace. Optional private-LAN builds trust the public certificate of the selected home hub and use its private address. Rebuild those APKs only for their intended household.
+The public Android build uses Android’s system trust store and one operator-selected HTTPS workspace at a time. Optional private-LAN builds trust the public certificate of the selected home hub and use its private address. Rebuild those APKs only for their intended household.
 
 Camera viewers use the owner session. The collector opens one outbound authenticated camera WebSocket per viewed printer. The server shares that feed between signed-in viewers and scheduled inspections. A bounded, in-memory keyframe buffer starts late viewers, and each viewer’s session is rechecked during playback. File uploads use bounded chunks, identity-pinned LAN destinations and a unique filename. The spool expires incomplete and queued files after 24 hours and removes file contents after delivery. Interrupted printer delivery is marked unconfirmed and is never automatically repeated.

@@ -57,8 +57,14 @@ def normalise(packet: dict) -> Batch | None:
             if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                 evidence[key] = v
         batch.raw["data"] = evidence
+    if isinstance(report, PrintReport) and packet.get("state") in ("paused","pausing","stopped","stoped") and isinstance(env.code,int) and env.code!=200:
+        reason = {10401:"Paused by user",10601:"Stopped by user",11518:"Filament is stuck",11801:"Printer detected spaghetti"}.get(env.code, f"Printer reason {env.code}")
+        batch.put("job.pause_reason",reason,"reason")
+        batch.put("job.status","paused" if packet["state"] in ("paused","pausing") else "stopped")
     if env.is_error:
         batch.put("response_code", env.code)
+        if isinstance(report, PrintReport) and "job.pause_reason" not in batch.values:
+            batch.put("job.error",f"Printer reported print error {env.code}","reason")
         return batch
     if isinstance(report, (InfoReport, TemperatureReport)) and report.temperatures:
         for key in THERMAL:

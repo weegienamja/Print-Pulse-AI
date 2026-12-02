@@ -11,8 +11,8 @@ using System.Windows;
 [assembly: AssemblyTitle("PrintPulse")]
 [assembly: AssemblyDescription("PrintPulse desktop printer workspace")]
 [assembly: AssemblyProduct("PrintPulse AI")]
-[assembly: AssemblyVersion("1.6.2.0")]
-[assembly: AssemblyFileVersion("1.6.2.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 internal static class PrintPulse
 {

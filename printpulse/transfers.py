@@ -58,7 +58,7 @@ def path_for(home, key):
     return folder(home) / key
 
 
-def new(home, device, name, size):
+def new(home, device, name, size, review=False):
     if not safe_name(name) or not 0 < size <= MAX_SIZE:
         raise HTTPException(422, "Choose a sliced file up to 128 MiB with a simple filename.")
     key = secrets.token_hex(16)
@@ -66,10 +66,12 @@ def new(home, device, name, size):
     name = name[:-len(suffix)][:75] + "-" + key[:8] + suffix
     with database(home) as db:
         db.execute("BEGIN IMMEDIATE")
-        reserved, count = db.execute("SELECT coalesce(sum(size),0),count(*) FROM transfers WHERE state IN ('uploading','queued','sending')").fetchone()
+        reserved, count = db.execute("SELECT coalesce(sum(size),0),count(*) FROM transfers WHERE state IN ('uploading','queued','sending','staged')").fetchone()
         if count >= 8 or reserved + size > MAX_TOTAL or shutil.disk_usage(home).free < reserved + size + 192 * 1024**2:
             raise HTTPException(409, "The transfer queue is full.")
         db.execute("INSERT INTO transfers VALUES(?,?,?,?,0,'uploading',?)",(key,device,name,size,time.time()))
+        if review:
+            db.execute("INSERT INTO plates VALUES(?,?,?)",(key,device,""))
     return {"id":key,"name":name}
 
 
@@ -101,7 +103,7 @@ def append(home, key, offset, data):
             except ValueError:
                 state = "rejected"
             else:
-                state = "queued"
+                state = "staged" if db.execute("SELECT 1 FROM plates WHERE transfer=?",(key,)).fetchone() else "queued"
         db.execute("UPDATE transfers SET received=?,state=?,updated=? WHERE id=?", (end,state,time.time(),key))
     if state == "rejected":
         path.unlink(missing_ok=True)
@@ -132,7 +134,7 @@ def prune(home):
     now = time.time()
     with database(home) as db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("UPDATE transfers SET state='expired',updated=? WHERE state IN ('uploading','queued') AND updated<?",(now,now-86400))
+        db.execute("UPDATE transfers SET state='expired',updated=? WHERE state IN ('uploading','queued','staged') AND updated<?",(now,now-86400))
         db.execute("UPDATE transfers SET state='unconfirmed',updated=? WHERE state='sending' AND updated<?",(now,now-1200))
         for row in db.execute("SELECT id FROM transfers WHERE state IN ('expired','unconfirmed','rejected','delivered')"):
             path_for(home,row[0]).unlink(missing_ok=True)
