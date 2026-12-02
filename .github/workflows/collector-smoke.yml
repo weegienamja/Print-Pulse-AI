@@ -1,0 +1,42 @@
+name: Collector release checks
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published source release to test
+        required: true
+        default: "1.7.0"
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out release
+        uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - name: Start an isolated Linux collector
+        run: |
+          docker build -f deploy/collector.Dockerfile -t collector-fixture .
+          docker run -d --name workshop-test --network none collector-fixture
+          for attempt in $(seq 1 30); do
+            if docker exec workshop-test python -c "import urllib.request,json; r=json.load(urllib.request.urlopen('http://localhost:8786/api/health')); assert r['service']=='PrintPulse AI'"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs workshop-test
+          exit 1
+      - name: Check Home Assistant packaging
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          docker build --build-arg "BUILD_VERSION=$RELEASE_VERSION" -t addon-fixture homeassistant
+          docker run --rm --network none --entrypoint python addon-fixture -c "from deploy.linux_collector import main; from printpulse.web import make_app; from printpulse.local_detector import model_file; from printpulse.storage import Store; import tempfile,pathlib; p=pathlib.Path(tempfile.mkdtemp()); store=Store(p/'telemetry.sqlite3'); store.engine.dispose()"
