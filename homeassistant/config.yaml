@@ -1,5 +1,5 @@
 name: PrintPulse collector
-version: "1.7.0"
+version: "1.8.0"
 slug: printpulse_collector
 description: Collect Kobra S1 LAN readings for your PrintPulse workspace
 url: https://github.com/weegienamja/Print-Pulse-AI

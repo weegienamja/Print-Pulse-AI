@@ -110,6 +110,10 @@ public final class Workbench extends Activity {
             Uri uri=Uri.parse(url); if(!trusted(uri) || uri.getPath()==null || !uri.getPath().startsWith("/api/"))return;
             String filename="PrintPulse.apk";
             if(uri.getPath().endsWith("/export"))filename="PrintPulse-readings."+("json".equals(uri.getQueryParameter("format"))?"json":"csv");
+            if(uri.getPath().startsWith("/api/library/files/") && uri.getPath().contains("/download/")){
+                String name=uri.getLastPathSegment();
+                if(name!=null && !name.contains("/") && name.indexOf(92)<0 && name.length()<=180)filename=name;
+            }
             exportUrl=url;
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(mime==null?"application/octet-stream":mime).putExtra(Intent.EXTRA_TITLE,filename);

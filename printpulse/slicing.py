@@ -107,47 +107,56 @@ class Size(BaseModel):
     size: int = Field(gt=0, le=transfers.MAX_SIZE)
 
 
+def check_submission(home, did, name):
+    from .specialist import capabilities
+
+    if not capabilities(home, did)["slicer"]:
+        raise HTTPException(409, "Configure the collector slicer first.")
+    if not name.lower().endswith(".stl") or not transfers.safe_name(
+        name[:-4] + ".gcode"
+    ):
+        raise HTTPException(422, "Choose an STL with a simple filename.")
+
+
+def submit_model(home, did, name, raw):
+    check_submission(home, did, name)
+    if not model_valid(raw):
+        raise HTTPException(422, "Choose a valid STL under 16 MiB.")
+    key = secrets.token_hex(16)
+    path = folder(home) / key
+    try:
+        with database(home) as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute(
+                "SELECT 1 FROM devices WHERE id=? AND source='anycubic-lan' AND lan_ready=1",
+                (did,),
+            ).fetchone():
+                raise HTTPException(404, "Unknown LAN printer.")
+            if db.execute(
+                "SELECT count(*) FROM slice_jobs WHERE state IN ('queued','returning','slicing')"
+            ).fetchone()[0] >= 3 or shutil.disk_usage(home).free < 192 * 1024**2 + len(
+                raw
+            ):
+                raise HTTPException(409, "Slicer queue is full.")
+            path.write_bytes(raw)
+            db.execute(
+                "INSERT INTO slice_jobs VALUES(?,?,?,?,'queued',NULL)",
+                (key, did, name, time.time()),
+            )
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return {"id": key}
+
+
 def mount(router, home, auth):
     from fastapi.responses import FileResponse
 
     @router.put("/api/shop/{did}/model")
     async def submit(did: str, request: Request, name: str):
-        from .specialist import capabilities
-
-        if not capabilities(home, did)["slicer"]:
-            raise HTTPException(409, "Configure the collector slicer first.")
-        if not name.lower().endswith(".stl") or not transfers.safe_name(
-            name[:-4] + ".gcode"
-        ):
-            raise HTTPException(422, "Choose an STL with a simple filename.")
+        check_submission(home, did, name)
         raw = await measurements.body(request, MAX_MODEL)
-        if not model_valid(raw):
-            raise HTTPException(422, "Choose a valid STL under 16 MiB.")
-        key = secrets.token_hex(16)
-        path = folder(home) / key
-        try:
-            with database(home) as db:
-                db.execute("BEGIN IMMEDIATE")
-                if not db.execute(
-                    "SELECT 1 FROM devices WHERE id=? AND source='anycubic-lan' AND lan_ready=1",
-                    (did,),
-                ).fetchone():
-                    raise HTTPException(404, "Unknown LAN printer.")
-                if db.execute(
-                    "SELECT count(*) FROM slice_jobs WHERE state IN ('queued','returning','slicing')"
-                ).fetchone()[0] >= 3 or shutil.disk_usage(
-                    home
-                ).free < 192 * 1024**2 + len(raw):
-                    raise HTTPException(409, "Slicer queue is full.")
-                path.write_bytes(raw)
-                db.execute(
-                    "INSERT INTO slice_jobs VALUES(?,?,?,?,'queued',NULL)",
-                    (key, did, name, time.time()),
-                )
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
-        return {"id": key}
+        return await asyncio.to_thread(submit_model, home, did, name, raw)
 
     @router.post("/relay/media/slice/{key}/claim", dependencies=auth)
     def claim(key: str):

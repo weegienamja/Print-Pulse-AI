@@ -80,3 +80,9 @@ For Home Assistant OS or Supervised, add the public repository to the app store 
 - **First layer.** On the collector, set `PRINTPULSE_NOZZLE_DEVICE` to the registered printer ID and `PRINTPULSE_NOZZLE_CAMERA` to a dedicated local FFmpeg input such as `video=USB Camera` on Windows or `/dev/video0` on Linux. Install FFmpeg in PATH and grant the collector access to the camera. The run stores at most one close-up review when a fresh first-layer report arrives and the camera is available. Flash uses the workspace budget. A first layer already completed during a collector outage cannot be reconstructed.
 - **Vibration.** Import a Klipper frequency/PSD export or a CSV with `time,accel_x,accel_y,accel_z` (seconds, monotonic time). The run shows measured frequency peaks in the 5–250 Hz band. A stock Kobra S1 LAN report supplies no accelerometer samples.
 - **Images and replay.** Timelapse is an optional one-minute capture during an active job. Replay can also use retained camera-check frames. Routine workshop JPEGs share a 32 MiB, 30-day limit. The photo you attach to a run persists with that record. Automatic pause and monitoring switches default to off.
+
+## Model library
+
+The signed-in Library stores original project files, the catalog database and WebP previews together in the workspace data directory under `library/`. Set `PRINTPULSE_LIBRARY_DIR` on the workspace to use a private mounted volume. Grant the service user read/write access and include this directory in backups. The telemetry SQLite backup covers the telemetry database separately.
+
+Allow PUT request bodies of 16 MiB for `/api/library/parts` and 8 MiB for `/api/library/models/<id>/cover` at the reverse proxy. In Library, use **Add model** for a new folder or design, **Add STL** to extend one, or **Add finished-print photo** to change its cover. Prepare plate sends a copy to the existing slicer queue. Models and images require a signed-in session even when opened directly.

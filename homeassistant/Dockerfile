@@ -1,5 +1,5 @@
 FROM python:3.13-slim-bookworm
-ARG BUILD_VERSION=1.7.0
+ARG BUILD_VERSION=1.8.0
 ADD https://github.com/weegienamja/Print-Pulse-AI/archive/refs/tags/v${BUILD_VERSION}.tar.gz /tmp/source.tgz
 RUN mkdir /app && tar xzf /tmp/source.tgz -C /app --strip-components=1 && rm /tmp/source.tgz
 WORKDIR /app

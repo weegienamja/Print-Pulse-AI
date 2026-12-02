@@ -2,15 +2,16 @@
 import {useEffect,useState} from "react";
 import dynamic from "next/dynamic";
 import Workshop from "./Workshop";
+import Library from "./Library";
 import Media from "./Media";
 import {PrintWatch,useAlerts} from "./PrintWatch";
 import Connections from "./Connections";
 import {Account, Brand, Journal, SessionGate, type Session} from "./Account";
 import {age,api,time,type Device,type Metric,type Overview} from "./types";
 const Trace=dynamic(()=>import("./Trace"),{ssr:false});
-type View="Workshop"|"Overview"|"Telemetry"|"Evidence"|"Connections"|"Journal"|"Assistant"|"Media"|"Account";
-const views:View[]=["Overview","Media","Workshop","Assistant","Telemetry","Evidence","Connections","Journal","Account"];
-const labels:Record<View,string>={Workshop:"Workshop",Overview:"Workbench",Telemetry:"Signals",Evidence:"Evidence",Connections:"Printers",Journal:"Journal",Assistant:"Ask DeepSeek",Media:"Camera & files",Account:"Account"};
+type View="Library"|"Workshop"|"Overview"|"Telemetry"|"Evidence"|"Connections"|"Journal"|"Assistant"|"Media"|"Account";
+const views:View[]=["Overview","Media","Workshop","Library","Assistant","Telemetry","Evidence","Connections","Journal","Account"];
+const labels:Record<View,string>={Library:"Library",Workshop:"Workshop",Overview:"Workbench",Telemetry:"Signals",Evidence:"Evidence",Connections:"Printers",Journal:"Journal",Assistant:"Ask DeepSeek",Media:"Camera & files",Account:"Account"};
 const display=(v:Metric|undefined)=>v?.value===null || v?.value===undefined?"—":String(v.value);
 const pretty=(key:string)=>key.replaceAll("_"," ").replaceAll("."," / ");
 function MetricTable({rows}:{rows:Metric[]}) {
@@ -28,6 +29,8 @@ function Workbench({session,exit}:{session:Session;exit:()=>void}){
   const [ready,setReady]=useState(false), [error,setError]=useState(""), [data,setData]=useState<Overview|null>(null);
   const [rows,setRows]=useState<Metric[]>([]), [minutes,setMinutes]=useState(60), [filter,setFilter]=useState("");
   const [revision,setRevision]=useState(0);
+  const [plateQueue,openQueue]=useState(false);
+  useEffect(()=>{const open=()=>{if(session.hosted && /^#library(?:\/[a-f0-9]{32})?$/.test(location.hash))setView("Library")};open();window.addEventListener("hashchange",open);return()=>window.removeEventListener("hashchange",open)},[session.hosted]);
   useEffect(()=>{const open=()=>{if(!collector && ["#account","#storage","#knowledge"].includes(location.hash))setView("Account");};window.addEventListener("hashchange",open);return ()=>window.removeEventListener("hashchange",open);},[collector]);
   useEffect(()=>{
     let alive=true;
@@ -77,16 +80,16 @@ function Workbench({session,exit}:{session:Session;exit:()=>void}){
   const exportUrl="/api/printers/"+id+"/export?minutes="+minutes+"&format=";
   return <div className="workbench"><header className="shell"><Brand/>
     <button className="ownerButton" onClick={()=>setView("Account")}><i>{session.username?.charAt(0).toUpperCase()}</i>{session.username}</button></header>
-    <nav aria-label="Workspace" className={session.hosted?"mediaNav":undefined}>{views.filter(v=>(!collector || v==="Connections") && (!["Workshop","Media"].includes(v) || session.hosted)).map(v=><button key={v} aria-current={v===view?"page":undefined} disabled={!id && ["Overview","Telemetry","Evidence","Media"].includes(v)} onClick={()=>setView(v)}>{labels[v]}</button>)}{collector&&<a href={session.workspace_url!}>Open online workspace</a>}</nav>
-    <main><div className="heading"><div><p className="crumb">Workspace / {view==="Connections"?"Device setup":selected?.name||"Printer"}</p>
-    <h1>{view==="Connections"?"Printer connections":view==="Telemetry"?"Live signals":view==="Evidence"?"Report evidence":view==="Journal"?"Field journal":view==="Workshop"?"Print workshop":view==="Media"?"Camera & files":view==="Assistant"?"Ask DeepSeek":view==="Account"?"Account & settings":"Printer workbench"}</h1></div>
+    <nav aria-label="Workspace" className={session.hosted?"mediaNav":undefined}>{views.filter(v=>(!collector || v==="Connections") && (!["Workshop","Media","Library"].includes(v) || session.hosted)).map(v=><button key={v} aria-current={v===view?"page":undefined} disabled={!id && ["Overview","Telemetry","Evidence","Media"].includes(v)} onClick={()=>{if(v==="Library"){location.hash="library"}else if(location.hash.startsWith("#library"))history.replaceState(null,"",location.pathname+location.search);openQueue(false);setView(v)}}>{labels[v]}</button>)}{collector&&<a href={session.workspace_url!}>Open online workspace</a>}</nav>
+    <main><div className="heading"><div><p className="crumb">Workspace / {view==="Library"?"Model library":view==="Connections"?"Device setup":selected?.name||"Printer"}</p>
+    <h1>{view==="Library"?"Model library":view==="Connections"?"Printer connections":view==="Telemetry"?"Live signals":view==="Evidence"?"Report evidence":view==="Journal"?"Field journal":view==="Workshop"?"Print workshop":view==="Media"?"Camera & files":view==="Assistant"?"Ask DeepSeek":view==="Account"?"Account & settings":"Printer workbench"}</h1></div>
     {selected && <label className="switcher">Printer<select value={id} onChange={e=>{const d=list.find(x=>x.id===e.target.value);if(d)select(d);}}>
       {list.map(d=><option key={d.id} value={d.id}>{d.name} {d.host?"· "+d.host:""}</option>)}</select></label>}</div>
     {unseen && (view!=="Media" || unseen.device!==id) && <div role="alert" className="notice"><strong>Print alert · {unseen.name}</strong> {unseen.observation} <button onClick={()=>{setId(unseen.device);setView("Media");}}>Review alert</button></div>}
     {session.hosted && view==="Media" && selected?.source==="anycubic-lan" && <PrintWatch key={`watch-${id}`} device={id} alerts={alerts} ack={ack}/>}
     {error && <p role="alert" className="notice">{error}</p>}
     {selected?.source==="demo" && <p className="demoBar">Demonstration mode · All measurements for this device are simulated.</p>}
-    {view==="Account"?<Account session={session} exit={exit}/>:view==="Workshop"?<Workshop key={id} device={id} initialSpool={location.hash.match(/^#spool\/[^/]+\/(\d+)$/)?.[1]}/>:view==="Media"?<Media key={id} device={id} supported={selected?.source==="anycubic-lan" && !!selected.lan_ready}/>:view==="Assistant"||view==="Journal"?<Journal key={view} device={id} ask={view==="Assistant"}/>:view==="Connections"?(session.hosted?<section className="panel"><h2>Home collector</h2><p>Your Windows PC sends readings from these printers. Open the collector on your home PC to add a printer.</p>{list.map(d=><button key={d.id} onClick={()=>select(d)}>{d.name}</button>)}</section>:<Connections devices={list} onSelect={select}/>):!ready||!active?<p aria-live="polite">Loading readings…</p>:<>
+    {view==="Library"?<Library device={selected?.source==="anycubic-lan"&&selected.lan_ready?id:null} onQueue={()=>{history.replaceState(null,"",location.pathname+location.search);openQueue(true);setView("Workshop")}}/>:view==="Account"?<Account session={session} exit={exit}/>:view==="Workshop"?<Workshop key={id} device={id} initialQueue={plateQueue} initialSpool={location.hash.match(/^#spool\/[^/]+\/(\d+)$/)?.[1]}/>:view==="Media"?<Media key={id} device={id} supported={selected?.source==="anycubic-lan" && !!selected.lan_ready}/>:view==="Assistant"||view==="Journal"?<Journal key={view} device={id} ask={view==="Assistant"}/>:view==="Connections"?(session.hosted?<section className="panel"><h2>Home collector</h2><p>Your Windows PC sends readings from these printers. Open the collector on your home PC to add a printer.</p>{list.map(d=><button key={d.id} onClick={()=>select(d)}>{d.name}</button>)}</section>:<Connections devices={list} onSelect={select}/>):!ready||!active?<p aria-live="polite">Loading readings…</p>:<>
       <div className="statusLine"><span className={"light "+(state==="receiving" || (echo?.value===true && echo.quality==="observed")?"on":"")}/><b>{echo?.quality==="observed"?(echo.value?"Printer reachable":"No echo reply"):state==="receiving"?"Receiving reports":state}</b><span>·</span><span>{selected?.source==="demo"?"Simulation":state==="receiving"?"Stock LAN / MQTT":state}</span>
       <span className="trailing">{active.reports[0]?.kind==="network.echo"?"Last network check":"Last report"} {age(active.reports[0]?.ts||null)}</span></div>
       {view==="Overview" && <><div className="metrics">{[["nozzle","Nozzle","°C"],["bed","Heated bed","°C"],["job.progress","Print progress","%"],...(m["network.echo_reply"]?[["network.rtt","Network latency","ms"]]:[["job.current_layer","Current layer",""]])].map(([k,label,unit])=>

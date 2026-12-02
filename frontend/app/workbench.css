@@ -16,7 +16,7 @@ main{padding-block:28px 42px}.heading{margin-bottom:20px}.crumb{color:#536f7e}h1
 .transferList{list-style:none;padding:0}.transferList li{display:grid;gap:4px;padding:10px 0;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
 .transferList span{font-size:.85rem;color:var(--muted)}.askFirst .panel:last-child{order:-1}
 @media(max-width:760px){.mediaGrid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:670px){.workbench:has(.mediaNav){padding-bottom:96px}.workbench .mediaNav{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,42px);height:calc(84px + env(safe-area-inset-bottom))}.workbench .mediaNav button{min-width:0}}
+@media(max-width:670px){.workbench:has(.mediaNav){padding-bottom:96px}.workbench .mediaNav{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,42px);height:calc(84px + env(safe-area-inset-bottom))}.workbench .mediaNav button{min-width:0;white-space:normal;line-height:1.15}}
 
 .checkHistory{grid-column:1/-1}
 .checkList{list-style:none;padding:0;margin:14px 0 0}

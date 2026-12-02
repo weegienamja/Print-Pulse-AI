@@ -141,12 +141,14 @@ def make_app(home=None, frontend=None, mobile_host=None):
             await monitor.stop()
             store.engine.dispose()
 
-    app = FastAPI(title="PrintPulse AI", version="1.7.0", lifespan=lifespan, docs_url=None,
+    app = FastAPI(title="PrintPulse AI", version="1.8.0", lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)
     app.add_middleware(LocalAccess, home=home, mobile_host=mobile_host)
     app.include_router(routes(home,mobile_host))
     app.include_router(capacity.routes(meter))
     app.include_router(workshop.routes(home))
+    from . import library
+    app.include_router(library.routes(home))
     if relay.hosted():
         app.include_router(relay.routes(home))
         app.include_router(media.routes(home,camera_hub))
@@ -168,7 +170,7 @@ def make_app(home=None, frontend=None, mobile_host=None):
 
     @app.get("/api/health")
     def health():
-        return {"service": "PrintPulse AI", "version": "1.7.0", "access": "account"}
+        return {"service": "PrintPulse AI", "version": "1.8.0", "access": "account"}
 
     @app.post("/api/discover")
     async def discovery():

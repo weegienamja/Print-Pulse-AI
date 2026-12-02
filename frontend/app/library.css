@@ -1,0 +1,291 @@
+.libPage {
+  padding-bottom: 1.5rem;
+}
+.libTools,
+.libFind,
+.libCommands,
+.libPartActions,
+.libForm {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.libTools {
+  justify-content: space-between;
+}
+.libFind label,
+.libForm label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.libFind input {
+  min-width: 16rem;
+}
+.libCount,
+.libCard small,
+.libHero small,
+.libHero p,
+.libPart p,
+.libFiles small {
+  color: var(--muted);
+}
+.libCount {
+  font-size: 0.84rem;
+  margin: 1rem 0;
+}
+.libPage h2,
+.libPage h3 {
+  margin: 0 0 0.65rem;
+}
+.libGroup {
+  margin: 1.4rem 0 1.65rem;
+}
+.libGroup h2 {
+  font-size: 1.15rem;
+}
+.libGrid,
+.libPartGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.libCard,
+.libPart {
+  min-width: 0;
+  background: var(--surface, #f2f6f7);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.libCard {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.libCard:hover,
+.libCard:focus-visible {
+  border-color: var(--accent);
+}
+.libCard img,
+.libPart img {
+  width: 100%;
+  display: block;
+  background: #e6efef;
+}
+.libCard img {
+  aspect-ratio: 3/2;
+  object-fit: contain;
+  background: #e9eeed;
+}
+.libCard > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.85rem;
+}
+.libCard strong {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.libCard small {
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+.libBack {
+  display: inline-block;
+  margin: 0 0 1rem;
+}
+.libHero {
+  display: grid;
+  grid-template-columns: minmax(14rem, 45%) 1fr;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  margin-bottom: 1.7rem;
+}
+.libCover,
+.libPart > button:first-child {
+  display: block;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  width: 100%;
+  background: #e9eeed;
+  cursor: zoom-in;
+}
+.libCover img {
+  display: block;
+  width: 100%;
+  height: clamp(11.5rem, 22vw, 19rem);
+  object-fit: contain;
+}
+.libCover {
+  border-radius: 9px;
+  overflow: hidden;
+}
+.libHero h2 {
+  margin: 0.35rem 0;
+  font-size: clamp(1.4rem, 2.6vw, 2.1rem);
+}
+.libHero p {
+  margin: 0.4rem 0 1rem;
+}
+.libPart > button img {
+  aspect-ratio: 4/3;
+  object-fit: contain;
+}
+.libPart h4,
+.libPart p {
+  margin: 0.7rem 0.85rem 0.3rem;
+  overflow-wrap: anywhere;
+}
+.libPart p {
+  margin-top: 0;
+  font-size: 0.8rem;
+}
+.libPartActions {
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.45rem 0.85rem 0.85rem;
+}
+.libPartActions a,
+.libPartActions button {
+  font-size: 0.82rem;
+}
+.libPartGrid {
+  margin-bottom: 1.35rem;
+}
+.libFiles,
+.libForm {
+  background: var(--surface, #f2f6f7);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.libFiles {
+  padding: 0 0.9rem;
+  margin: 0.6rem 0;
+}
+.libFiles summary {
+  font-weight: 600;
+}
+.libFiles a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.libFiles a small {
+  display: block;
+  font-size: 0.76rem;
+}
+.libFileButton {
+  position: relative;
+  cursor: pointer;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  color: var(--accent);
+  padding: 0.5rem;
+}
+.libFileButton:focus-within {
+  outline: 2px solid var(--accent);
+}
+.libFileButton input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.libForm {
+  padding: 1rem;
+  margin: 0.9rem 0 1.25rem;
+}
+.libForm input {
+  max-width: 100%;
+}
+.libViewer {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  max-width: min(92vw, 1100px);
+  max-height: 92vh;
+  background: #ecf2f2;
+  color: #123945;
+}
+.libViewer::backdrop {
+  background: rgb(12 32 43 / 72%);
+}
+.libViewer .panelHead {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+}
+.libViewer img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  margin: auto;
+  object-fit: contain;
+}
+@media (min-width: 900px) {
+  .libGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .libPage :is(button, a, input, select) {
+    scroll-margin-block: 4rem 7rem;
+  }
+  .libFind {
+    flex: 1;
+  }
+  .libFind label {
+    flex: 1 1 10rem;
+  }
+  .libFind input,
+  .libFind select {
+    min-width: 0;
+    width: 100%;
+  }
+  .libGrid,
+  .libPartGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+  .libCard > div {
+    display: block;
+    padding: 0.6rem;
+  }
+  .libCard small {
+    display: block;
+    margin-top: 0.22rem;
+  }
+  .libCard strong {
+    font-size: 0.9rem;
+  }
+  .libHero {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+  .libPartActions {
+    gap: 0.3rem;
+    padding: 0.45rem 0.55rem 0.6rem;
+  }
+  .libPart h4,
+  .libPart p {
+    margin-left: 0.55rem;
+    margin-right: 0.55rem;
+  }
+  .libForm label {
+    width: 100%;
+  }
+  .libPart h4 {
+    font-size: 0.88rem;
+  }
+}

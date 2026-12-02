@@ -491,12 +491,14 @@ function PlateView({ p }: { p: Preview }) {
 export default function Workshop({
   device,
   initialSpool,
+  initialQueue,
 }: {
   device: string;
   initialSpool?: string;
+  initialQueue?: boolean;
 }) {
   const base = "/api/shop/" + device;
-  const [tab, setTab] = useState(initialSpool ? "Spools" : "Prints"),
+  const [tab, setTab] = useState(initialSpool ? "Spools" : initialQueue ? "Plate queue" : "Prints"),
     [board, setBoard] = useState<Board | null>(null),
     [before, page] = useState<number | null>(null);
   const [a, first] = useState(""),
